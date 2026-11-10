@@ -1,0 +1,19 @@
+
+# React
+node_modules/
+dist/
+
+# Spring Boot
+target/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+
+# Logs
+*.log

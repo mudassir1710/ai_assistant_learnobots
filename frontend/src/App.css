@@ -1,0 +1,45 @@
+
+#root {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.app {
+  min-height: 100vh;
+  background: #0f172a;
+  color: white;
+  text-align: center;
+  padding: 80px 20px;
+  font-family: Arial, sans-serif;
+}
+
+.app h1 {
+  font-size: 36px;
+  margin-bottom: 20px;
+}
+
+.app > p {
+  color: #cbd5e1;
+  font-size: 18px;
+}
+
+.status-box {
+  max-width: 600px;
+  margin: 40px auto;
+  padding: 30px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+}
+
+.status-box h2 {
+  font-size: 22px;
+  margin-bottom: 15px;
+}
+
+.status-box p {
+  color: #5eead4;
+  font-size: 18px;
+}
