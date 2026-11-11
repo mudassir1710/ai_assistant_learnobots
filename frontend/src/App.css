@@ -43,3 +43,32 @@
   color: #5eead4;
   font-size: 18px;
 }
+
+.courses-section {
+  max-width: 600px;
+  margin: 40px auto;
+  text-align: left;
+}
+
+.courses-section h2 {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.course-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.course-card h3 {
+  color: #5eead4;
+  margin-top: 0;
+}
+
+.course-card p {
+  color: #cbd5e1;
+  line-height: 1.6;
+}
