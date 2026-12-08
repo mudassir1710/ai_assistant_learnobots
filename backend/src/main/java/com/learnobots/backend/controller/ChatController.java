@@ -1,5 +1,5 @@
 package com.learnobots.backend.controller;
-
+import org.springframework.web.bind.annotation.CrossOrigin;
 import com.learnobots.backend.dto.ChatRequest;
 import com.learnobots.backend.dto.ChatResponse;
 import com.learnobots.backend.service.ChatService;
@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
-
+@CrossOrigin(origins = "http://localhost:5173")
 @RestController
 @RequestMapping("/api/chat")
 public class ChatController {
