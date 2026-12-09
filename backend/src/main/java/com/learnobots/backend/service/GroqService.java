@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -30,7 +31,8 @@ public class GroqService {
             @Value("${groq.api.key:}") String apiKey,
             @Value("${groq.model:openai/gpt-oss-20b}") String model) {
 
-        this.apiKey = (apiKey == null) ? "" : apiKey.trim();        this.model = model;
+        this.apiKey = (apiKey == null) ? "" : apiKey.trim();
+        this.model = model;
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
@@ -39,28 +41,38 @@ public class GroqService {
         this.restClient = RestClient.builder()
                 .baseUrl("https://api.groq.com/openai/v1")
                 .requestFactory(factory)
-                .defaultHeader(
-                        HttpHeaders.CONTENT_TYPE,
-                        MediaType.APPLICATION_JSON_VALUE)
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .build();
     }
 
     public String generateAnswer(String userMessage) {
-        return generateAnswer(DEFAULT_SYSTEM_PROMPT, userMessage);
+        return generateAnswer(null, List.of(), userMessage);
     }
 
     public String generateAnswer(String systemPrompt, String userMessage) {
+        return generateAnswer(systemPrompt, List.of(), userMessage);
+    }
 
-        if (apiKey == null || apiKey.isBlank()) {
+    public String generateAnswer(String systemPrompt, List<ChatTurn> history, String userMessage) {
+
+        if (apiKey.isBlank()) {
             throw new IllegalStateException("Groq API key is not configured.");
         }
 
+        String system = (systemPrompt == null || systemPrompt.isBlank())
+                ? DEFAULT_SYSTEM_PROMPT : systemPrompt;
+
+        List<Map<String, String>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", system));
+        for (ChatTurn turn : history) {
+            String role = "student".equals(turn.role()) ? "user" : "assistant";
+            messages.add(Map.of("role", role, "content", turn.content()));
+        }
+        messages.add(Map.of("role", "user", "content", userMessage));
+
         Map<String, Object> requestBody = Map.of(
                 "model", model,
-                "messages", List.of(
-                        Map.of("role", "system", "content", systemPrompt),
-                        Map.of("role", "user", "content", userMessage)
-                ),
+                "messages", messages,
                 "max_completion_tokens", 500
         );
 
@@ -72,13 +84,11 @@ public class GroqService {
                     .body(requestBody)
                     .retrieve()
                     .body(JsonNode.class);
-                } catch (HttpClientErrorException.TooManyRequests e) {
+        } catch (HttpClientErrorException.TooManyRequests e) {
             throw new AiRateLimitException("Groq rate limit reached.");
         } catch (RestClientException e) {
-            // Timeouts, connection errors, 401/404/5xx all end up here.
             throw new IllegalStateException("Groq request failed.", e);
         } catch (IllegalArgumentException e) {
-            // For example a bad header value. Never pass this text to the client.
             throw new IllegalStateException("Groq request could not be built.", e);
         }
 
@@ -88,16 +98,12 @@ public class GroqService {
             throw new IllegalStateException("Groq returned an empty response.");
         }
 
-        String answer = response.path("choices")
-                .get(0)
-                .path("message")
-                .path("content")
-                .asString();
+        String answer = response.path("choices").get(0)
+                .path("message").path("content").asString();
 
         if (answer.isBlank()) {
             throw new IllegalStateException("Groq returned an empty answer.");
         }
-
         return answer;
     }
 }
