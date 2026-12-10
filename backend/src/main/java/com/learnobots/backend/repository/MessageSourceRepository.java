@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface MessageSourceRepository extends JpaRepository<MessageSource, Long> {
     List<MessageSource> findByMessageId(Long messageId);
+    List<MessageSource> findByMaterialId(Long materialId);
 }

@@ -3,10 +3,14 @@ package com.learnobots.backend.service;
 import com.learnobots.backend.entity.ChatMessage;
 import com.learnobots.backend.entity.ChatSession;
 import com.learnobots.backend.entity.Course;
+import com.learnobots.backend.entity.Material;
 import com.learnobots.backend.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -15,6 +19,7 @@ public class CourseAdminService {
 
     private final CourseRepository courseRepository;
     private final MaterialRepository materialRepository;
+    private final MaterialChunkRepository chunkRepository;
     private final ProgressRepository progressRepository;
     private final ChatSessionRepository sessionRepository;
     private final ChatMessageRepository messageRepository;
@@ -22,12 +27,14 @@ public class CourseAdminService {
 
     public CourseAdminService(CourseRepository courseRepository,
                               MaterialRepository materialRepository,
+                              MaterialChunkRepository chunkRepository,
                               ProgressRepository progressRepository,
                               ChatSessionRepository sessionRepository,
                               ChatMessageRepository messageRepository,
                               MessageSourceRepository sourceRepository) {
         this.courseRepository = courseRepository;
         this.materialRepository = materialRepository;
+        this.chunkRepository = chunkRepository;
         this.progressRepository = progressRepository;
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
@@ -69,8 +76,19 @@ public class CourseAdminService {
             sessionRepository.delete(s);
         }
         progressRepository.deleteAll(progressRepository.findByCourseId(id));
-        materialRepository.deleteAll(materialRepository.findByCourseId(id));
+        chunkRepository.deleteAll(chunkRepository.findByCourseId(id));
+        List<Material> materials = materialRepository.findByCourseId(id);
+        materialRepository.deleteAll(materials);
         courseRepository.deleteById(id);
+        for (Material m : materials) {
+            try {
+                if (m.getFileReference() != null) {
+                    Files.deleteIfExists(Path.of(m.getFileReference()));
+                }
+            } catch (IOException ignored) {
+                // The rows are already gone; a leftover file is harmless.
+            }
+        }
     }
 
     private void apply(Course c, String title, String description) {
