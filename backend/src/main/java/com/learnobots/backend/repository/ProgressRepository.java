@@ -6,4 +6,6 @@ import java.util.List;
 
 public interface ProgressRepository extends JpaRepository<Progress, Long> {
     List<Progress> findByLearnerId(Long learnerId);
+    List<Progress> findByCourseId(Long courseId);
+    List<Progress> findByMaterialId(Long materialId);
 }
