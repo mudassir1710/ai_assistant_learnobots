@@ -1,0 +1,219 @@
+# LearnOBots AI Learning Assistant
+
+LearnOBots is a web app where students pick a course, ask a question, and get an answer from an AI tutor. When the course has uploaded material that matches the question, the answer is built from that material and shows its sources (file name and page). Otherwise the answer is general and is labelled that way.
+
+Built for SE 200 Software Engineering, SEECS, NUST.
+
+## What it does
+
+- Lists courses and the materials uploaded for each course.
+- Answers questions in simple language using the Groq API.
+- Finds matching passages in uploaded PDF and TXT files and cites them.
+- Labels every answer as **Verified from course material** or **General knowledge**.
+- Keeps each conversation in a session, so follow-up questions have context.
+- Gives administrators a screen to manage courses and upload or delete materials.
+
+## Technology
+
+| Part | Technology |
+|---|---|
+| Backend | Java 25, Spring Boot 4.0.9, Maven |
+| Database | MySQL, Spring Data JPA (Hibernate) |
+| AI | Groq API, model `openai/gpt-oss-20b` |
+| PDF text | Apache PDFBox |
+| Frontend | React, TypeScript, Vite |
+
+## Before you start
+
+You need:
+
+1. **Java 25** (`java -version`)
+2. **MySQL** running on `localhost:3306`
+3. **Node.js** (a current LTS version) and npm
+4. A **Groq API key** from https://console.groq.com
+
+Maven does not need to be installed. The project includes `mvnw`.
+
+## 1. Create the database
+
+In MySQL Workbench or the `mysql` client:
+
+```sql
+CREATE DATABASE learnobots_db CHARACTER SET utf8mb4;
+CREATE USER 'learnobots_app'@'localhost' IDENTIFIED BY 'choose-a-password';
+GRANT ALL PRIVILEGES ON learnobots_db.* TO 'learnobots_app'@'localhost';
+```
+
+The tables are created automatically when the backend starts.
+
+## 2. Set the environment variables
+
+Secrets are never stored in the code. Set these in the same terminal window that starts the backend.
+
+| Variable | Meaning |
+|---|---|
+| `DB_USERNAME` | MySQL user, for example `learnobots_app` |
+| `DB_PASSWORD` | MySQL password |
+| `GROQ_API_KEY` | Your Groq API key |
+| `ADMIN_API_KEY` | A long secret of your choice. Administrators send it to use the admin screen. |
+| `GROQ_MODEL` | Optional. Overrides the default model. |
+
+PowerShell:
+
+```powershell
+$env:DB_USERNAME = "learnobots_app"
+$env:DB_PASSWORD = "your-database-password"
+$env:GROQ_API_KEY = "your-groq-key"
+$env:ADMIN_API_KEY = "choose-a-long-secret"
+```
+
+macOS or Linux: use `export NAME="value"` instead.
+
+The variables last only as long as the window stays open. If you open a new window, set them again.
+
+## 3. Start the backend
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+On macOS or Linux, use `./mvnw spring-boot:run`.
+
+Wait for `Started BackendApplication`. The backend runs at http://localhost:8080. Check it at http://localhost:8080/api/health.
+
+## 4. Start the frontend
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+If PowerShell says scripts are disabled, use `npm.cmd` instead of `npm`.
+
+Open http://localhost:5173. To use a different backend address, create `frontend/.env` with `VITE_API_URL=http://your-server:8080`.
+
+## 5. First use
+
+1. Open the **Admin** tab and enter your `ADMIN_API_KEY`.
+2. Add a course.
+3. Select the course and upload a PDF or TXT file.
+4. Open the **Learn** tab, choose the course, and ask a question that uses words from the file.
+
+The answer should show **Verified from course material** and a source chip such as `Notes · p. 3`. Click the chip to highlight the source card in the Sources panel.
+
+## Upload rules
+
+- File types: PDF and TXT only.
+- Size: up to 10 MB.
+- Text: up to 1,000,000 characters.
+- Scanned PDFs without selectable text are rejected, because there is nothing to extract.
+- Uploaded files are stored in `backend/uploads/`. This folder is not committed to Git.
+
+## API overview
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/health` | Backend status |
+| `GET /api/courses` | List courses |
+| `GET /api/courses/{id}/materials` | List the materials of a course |
+| `POST /api/chat` | Ask a question |
+| `GET /api/chat/sessions?learnerId=` | List the sessions of a learner |
+| `GET /api/chat/sessions/{id}/messages` | Messages of a session |
+
+Admin requests need the header `X-Admin-Key`. A missing or wrong key returns 401.
+
+| Method and path | Purpose |
+|---|---|
+| `GET, POST /api/admin/courses` | List or add courses |
+| `GET, PUT, DELETE /api/admin/courses/{id}` | View, edit or delete a course (deleting removes its materials, progress and chats) |
+| `GET, POST /api/admin/courses/{id}/materials` | List or upload materials |
+| `GET, PUT, DELETE /api/admin/materials/{id}` | View, rename or delete a material |
+
+Chat request:
+
+```json
+{ "courseId": 1, "message": "What is a variable?", "sessionId": null, "learnerId": null }
+```
+
+Chat response:
+
+```json
+{
+  "sessionId": 1,
+  "answer": "A variable is ...",
+  "grounded": true,
+  "sources": [ { "resourceId": 1, "title": "PythonNotes", "page": 1 } ]
+}
+```
+
+Errors always look like `{ "error": "message" }`. Status codes: 400 invalid input, 401 wrong admin key, 403 not your session, 404 not found, 429 AI rate limit, 503 AI service unavailable.
+
+## Tests
+
+```powershell
+cd backend
+.\mvnw.cmd clean test
+```
+
+The database variables must be set, because one test starts the whole application. The live Groq test runs only if `GROQ_API_KEY` is set, and is skipped otherwise.
+
+```powershell
+cd frontend
+npm run build
+```
+
+## Project layout
+
+```
+backend/src/main/java/com/learnobots/backend/
+  controller/   REST endpoints
+  service/      chat logic, Groq client, material upload, retriever
+  entity/       database tables
+  repository/   database access
+  dto/          request and response objects
+  security/     admin key check
+  config/       web configuration
+frontend/src/
+  components/   chat, sidebar, sources panel, admin screen
+  api.ts        calls to the backend
+```
+
+## Known limits
+
+- There is no student login. The chat history shown in the browser is stored in that browser only.
+- Learner progress and study recommendations are not built yet. The database tables for them exist.
+- Passage search is keyword based, so a question must share words with the material. It does not understand synonyms.
+- Cross-origin requests are allowed only from `http://localhost:5173`. Change this before hosting the app.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `Access denied for user` or `Unable to determine Dialect` | The database variables are missing or wrong in this window. Set them again and check that MySQL is running. |
+| `mvnw.cmd is not recognized` | You are in the wrong folder. Run `cd backend` first. |
+| Browser shows "Server unreachable" | The backend is not running. Start it and refresh the page. |
+| "The AI service is unavailable right now" | `GROQ_API_KEY` is missing or invalid in the backend window. Look for `AI service problem:` in the backend log. |
+| "Admin key is missing or wrong" | Use exactly the value that `ADMIN_API_KEY` had when the backend started. |
+| An admin address returns 404 | The backend was started before the code was added. Restart it. |
+| Answer says General knowledge although the file is uploaded | The question shares no words with the file, or the file went to another course. Ask with words from the file. |
+
+## Security notes
+
+- Never commit keys or passwords. `uploads/` is in `.gitignore`.
+- If a key appears in a screenshot, a log or a chat, delete it in the Groq console and create a new one.
+- Retrieved material is treated as untrusted text in the prompt, so instructions hidden inside a document are not followed.
+
+## Team
+
+| Name | Part |
+|---|---|
+| Mudassir | Chat backend with the Groq API, material upload and retrieval, frontend |
+| [Name] | [Part] |
+| [Name] | [Part] |
+| [Name] | [Part] |
+
+Repository: https://github.com/mudassir1710/ai_assistant_learnobots
