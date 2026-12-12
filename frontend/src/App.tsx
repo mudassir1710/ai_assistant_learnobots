@@ -1,67 +1,60 @@
+import { useEffect, useState } from 'react'
+import AdminView from './components/AdminView'
+import ChatView from './components/ChatView'
+import { getHealth } from './api'
 
-import { useEffect, useState } from "react";
-import "./App.css";
+type Tab = 'learn' | 'admin'
+type Health = 'checking' | 'up' | 'down'
 
-interface Course {
-  id: number;
-  title: string;
-  description: string;
+const HEALTH_TEXT: Record<Health, string> = {
+  checking: 'Checking server',
+  up: 'Server connected',
+  down: 'Server unreachable',
 }
 
-function App() {
-  const [message, setMessage] = useState(
-    "Connecting to backend..."
-  );
-
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [courseError, setCourseError] = useState("");
+export default function App() {
+  const [tab, setTab] = useState<Tab>('learn')
+  const [health, setHealth] = useState<Health>('checking')
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/health")
-      .then((response) => response.json())
-      .then((data) => setMessage(data.message))
-      .catch(() => setMessage("Backend connection failed"));
-
-    fetch("http://localhost:8080/api/courses")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Failed to load courses");
-        }
-        return response.json();
+    let cancelled = false
+    getHealth()
+      .then(() => {
+        if (!cancelled) setHealth('up')
       })
-      .then((data: Course[]) => setCourses(data))
-      .catch(() => setCourseError("Could not load courses"));
-  }, []);
+      .catch(() => {
+        if (!cancelled) setHealth('down')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <div className="app">
-      <h1>🤖 LearnOBots AI Learning Assistant</h1>
-
-      <p>Welcome to your AI-powered learning platform.</p>
-
-      <div className="status-box">
-        <h2>Backend Connection Status</h2>
-        <p>{message}</p>
-      </div>
-
-      <div className="courses-section">
-        <h2>📚 Available Courses</h2>
-
-        {courseError && <p>{courseError}</p>}
-
-        {courses.length === 0 && !courseError && (
-          <p>No courses available yet.</p>
-        )}
-
-        {courses.map((course) => (
-          <div className="course-card" key={course.id}>
-            <h3>{course.title}</h3>
-            <p>{course.description}</p>
-          </div>
-        ))}
+      <header className="topbar">
+        <div className="brand">LearnOBots</div>
+        <nav className="tabs" aria-label="Main">
+          <button type="button" className="tab" aria-current={tab === 'learn' ? 'page' : undefined} onClick={() => setTab('learn')}>
+            Learn
+          </button>
+          <button type="button" className="tab" aria-current={tab === 'admin' ? 'page' : undefined} onClick={() => setTab('admin')}>
+            Admin
+          </button>
+        </nav>
+        <div className="status" data-state={health} role="status">
+          <span className="status__dot" aria-hidden="true" />
+          {HEALTH_TEXT[health]}
+        </div>
+      </header>
+      <div className="app__body">
+        <div className="view" hidden={tab !== 'learn'}>
+          <ChatView />
+        </div>
+        <div className="view" hidden={tab !== 'admin'}>
+          <AdminView />
+        </div>
       </div>
     </div>
-  );
+  )
 }
-
-export default App;

@@ -105,4 +105,20 @@ class ChatServiceTest {
         assertThrows(ForbiddenException.class,
                 () -> service.chat(new ChatRequest(1L, "Hi", 7L, 2L)));
     }
+        @Test
+    void notFoundMarkerFallsBackToGeneralAnswer() {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(retriever.retrieve(1L, "overview")).thenReturn(
+                List.of(new RetrievedPassage(7L, "Notes", 1, "some text")));
+        when(groq.generateAnswer(anyString(), anyList(), eq("overview")))
+                .thenReturn("[[NOT_FOUND]]");
+        when(groq.generateAnswer(isNull(), anyList(), eq("overview")))
+                .thenReturn("A general answer");
+
+        ChatResponse r = service.chat(new ChatRequest(1L, "overview", null, null));
+
+        assertFalse(r.grounded());
+        assertTrue(r.sources().isEmpty());
+        assertEquals("A general answer", r.answer());
+    }
 }
