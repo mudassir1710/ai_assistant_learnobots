@@ -1,0 +1,432 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Icon } from './Icons'
+import {
+  ApiError,
+  adminCreateCourse,
+  adminDeleteCourse,
+  adminDeleteMaterial,
+  adminListCourses,
+  adminListMaterials,
+  adminUpdateCourse,
+  adminUploadMaterial,
+} from '../api'
+import { formatDate, formatSize, messageOf } from '../lib/format'
+import { clearAdminKey, getAdminKey, setAdminKey } from '../storage'
+import type { Course, Material } from '../types'
+
+type Notice = { kind: 'ok' | 'error'; text: string } | null
+
+export default function AdminView() {
+  const [adminKey, setKey] = useState<string>(() => getAdminKey())
+  const [keyInput, setKeyInput] = useState('')
+  const [unlocked, setUnlocked] = useState(false)
+  const [checking, setChecking] = useState<boolean>(() => getAdminKey() !== '')
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<Notice>(null)
+
+  const [courses, setCourses] = useState<Course[]>([])
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [materials, setMaterials] = useState<Material[]>([])
+
+  const [newTitle, setNewTitle] = useState('')
+  const [newDesc, setNewDesc] = useState('')
+  const [editId, setEditId] = useState<number | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editDesc, setEditDesc] = useState('')
+  const [confirmCourse, setConfirmCourse] = useState<number | null>(null)
+  const [confirmMaterial, setConfirmMaterial] = useState<number | null>(null)
+
+  const [file, setFile] = useState<File | null>(null)
+  const [fileTitle, setFileTitle] = useState('')
+  const [fileInputKey, setFileInputKey] = useState(0)
+
+  useEffect(() => {
+    const stored = getAdminKey()
+    if (!stored) return
+    let cancelled = false
+    adminListCourses(stored)
+      .then((list) => {
+        if (cancelled) return
+        setCourses(list)
+        setSelectedId(list[0]?.id ?? null)
+        setUnlocked(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        clearAdminKey()
+        setKey('')
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!unlocked || selectedId === null) {
+      setMaterials([])
+      return
+    }
+    let cancelled = false
+    adminListMaterials(adminKey, selectedId)
+      .then((list) => {
+        if (!cancelled) setMaterials(list)
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) handleError(e)
+      })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unlocked, selectedId, adminKey])
+
+  function lock(message?: string) {
+    clearAdminKey()
+    setKey('')
+    setUnlocked(false)
+    setCourses([])
+    setMaterials([])
+    setSelectedId(null)
+    setNotice(message ? { kind: 'error', text: message } : null)
+  }
+
+  function handleError(e: unknown) {
+    if (e instanceof ApiError && e.status === 401) {
+      lock('The admin key was not accepted. Enter it again.')
+    } else {
+      setNotice({ kind: 'error', text: messageOf(e) })
+    }
+  }
+
+  async function run(action: () => Promise<void>, okText?: string) {
+    setBusy(true)
+    setNotice(null)
+    try {
+      await action()
+      if (okText) setNotice({ kind: 'ok', text: okText })
+    } catch (e) {
+      handleError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function unlock(e: FormEvent) {
+    e.preventDefault()
+    const candidate = keyInput.trim()
+    if (!candidate) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      const list = await adminListCourses(candidate)
+      setAdminKey(candidate)
+      setKey(candidate)
+      setCourses(list)
+      setSelectedId(list[0]?.id ?? null)
+      setUnlocked(true)
+      setKeyInput('')
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageOf(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function addCourse(e: FormEvent) {
+    e.preventDefault()
+    if (!newTitle.trim()) return
+    void run(async () => {
+      const created = await adminCreateCourse(adminKey, { title: newTitle, description: newDesc })
+      setCourses((list) => [...list, created])
+      setSelectedId(created.id)
+      setNewTitle('')
+      setNewDesc('')
+    }, 'Course added.')
+  }
+
+  function startEdit(c: Course) {
+    setEditId(c.id)
+    setEditTitle(c.title)
+    setEditDesc(c.description)
+    setConfirmCourse(null)
+  }
+
+  function saveEdit(e: FormEvent) {
+    e.preventDefault()
+    if (editId === null) return
+    const id = editId
+    void run(async () => {
+      const updated = await adminUpdateCourse(adminKey, id, { title: editTitle, description: editDesc })
+      setCourses((list) => list.map((c) => (c.id === updated.id ? updated : c)))
+      setEditId(null)
+    }, 'Course updated.')
+  }
+
+  function removeCourse(id: number) {
+    void run(async () => {
+      await adminDeleteCourse(adminKey, id)
+      const rest = courses.filter((c) => c.id !== id)
+      setCourses(rest)
+      if (selectedId === id) setSelectedId(rest[0]?.id ?? null)
+      setConfirmCourse(null)
+    }, 'Course and its materials, progress and chats were deleted.')
+  }
+
+  function upload(e: FormEvent) {
+    e.preventDefault()
+    if (!file || selectedId === null) return
+    const target = selectedId
+    const chosen = file
+    void run(async () => {
+      const created = await adminUploadMaterial(adminKey, target, chosen, fileTitle)
+      setMaterials((list) => [...list, created])
+      setFile(null)
+      setFileTitle('')
+      setFileInputKey((k) => k + 1)
+    }, 'Material uploaded and indexed for search.')
+  }
+
+  function removeMaterial(id: number) {
+    void run(async () => {
+      await adminDeleteMaterial(adminKey, id)
+      setMaterials((list) => list.filter((m) => m.id !== id))
+      setConfirmMaterial(null)
+    }, 'Material deleted.')
+  }
+
+  if (checking) {
+    return (
+      <div className="admin">
+        <p className="muted">Checking the saved admin key</p>
+      </div>
+    )
+  }
+
+  if (!unlocked) {
+    return (
+      <div className="admin">
+        <form className="card lock" onSubmit={unlock}>
+          <h2>Administration</h2>
+          <p>Enter the admin key to manage courses and course materials.</p>
+          <div className="field">
+            <label htmlFor="admin-key">Admin key</label>
+            <input
+              id="admin-key"
+              className="input"
+              type="password"
+              autoComplete="off"
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+            />
+          </div>
+          {notice && (
+            <div className={`notice notice--${notice.kind}`} role="alert">
+              {notice.text}
+            </div>
+          )}
+          <div className="form-row" style={{ marginTop: 12 }}>
+            <button type="submit" className="btn btn--primary" disabled={busy || !keyInput.trim()}>
+              <Icon name="lock" />
+              Unlock
+            </button>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
+  const selected = courses.find((c) => c.id === selectedId) ?? null
+
+  return (
+    <div className="admin">
+      <div className="admin__inner">
+        <div className="admin__head">
+          <h1>Administration</h1>
+          <button type="button" className="btn" onClick={() => lock()}>
+            <Icon name="lock" />
+            Lock
+          </button>
+        </div>
+
+        {notice && (
+          <div className={`notice notice--${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} style={{ marginBottom: 16 }}>
+            {notice.text}
+          </div>
+        )}
+
+        <div className="admin__grid">
+          <section className="card" aria-labelledby="courses-heading">
+            <h2 id="courses-heading">Courses</h2>
+
+            <form onSubmit={addCourse} style={{ marginBottom: 14 }}>
+              <div className="field">
+                <label htmlFor="new-title">Title</label>
+                <input id="new-title" className="input" value={newTitle} maxLength={255} onChange={(e) => setNewTitle(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="new-desc">Description</label>
+                <input id="new-desc" className="input" value={newDesc} maxLength={255} onChange={(e) => setNewDesc(e.target.value)} />
+              </div>
+              <button type="submit" className="btn btn--primary" disabled={busy || !newTitle.trim()}>
+                <Icon name="plus" />
+                Add course
+              </button>
+            </form>
+
+            {courses.length === 0 && <p className="muted">There are no courses yet.</p>}
+
+            <ul>
+              {courses.map((c) => (
+                <li key={c.id} className="course-row" data-selected={c.id === selectedId}>
+                  {editId === c.id ? (
+                    <form onSubmit={saveEdit}>
+                      <div className="field">
+                        <label htmlFor={`edit-title-${c.id}`}>Title</label>
+                        <input id={`edit-title-${c.id}`} className="input" value={editTitle} maxLength={255} onChange={(e) => setEditTitle(e.target.value)} />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`edit-desc-${c.id}`}>Description</label>
+                        <input id={`edit-desc-${c.id}`} className="input" value={editDesc} maxLength={255} onChange={(e) => setEditDesc(e.target.value)} />
+                      </div>
+                      <div className="form-row">
+                        <button type="submit" className="btn btn--primary btn--small" disabled={busy || !editTitle.trim()}>
+                          Save
+                        </button>
+                        <button type="button" className="btn btn--small" onClick={() => setEditId(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="course-row__main">
+                        <button type="button" className="course-pick" onClick={() => setSelectedId(c.id)}>
+                          <strong>{c.title}</strong>
+                          <span>{c.description || 'No description'}</span>
+                        </button>
+                        <div className="row-actions">
+                          <button type="button" className="icon-btn" aria-label={`Edit ${c.title}`} onClick={() => startEdit(c)}>
+                            <Icon name="edit" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`Delete ${c.title}`}
+                            onClick={() => setConfirmCourse(c.id)}
+                          >
+                            <Icon name="trash" />
+                          </button>
+                        </div>
+                      </div>
+                      {confirmCourse === c.id && (
+                        <div className="confirm" role="alert">
+                          <span>Delete this course with all its materials, progress and chats?</span>
+                          <button type="button" className="btn btn--danger btn--small" disabled={busy} onClick={() => removeCourse(c.id)}>
+                            Delete
+                          </button>
+                          <button type="button" className="btn btn--small" onClick={() => setConfirmCourse(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="card" aria-labelledby="materials-heading">
+            <h2 id="materials-heading">{selected ? `Materials: ${selected.title}` : 'Materials'}</h2>
+
+            {!selected && <p className="muted">Select a course to manage its materials.</p>}
+
+            {selected && (
+              <>
+                <form onSubmit={upload} style={{ marginBottom: 16 }}>
+                  <p className="hint">PDF or TXT files, up to 10 MB. Scanned PDFs without selectable text are rejected.</p>
+                  <div className="field">
+                    <label htmlFor="file">File</label>
+                    <input
+                      key={fileInputKey}
+                      id="file"
+                      className="input"
+                      type="file"
+                      accept=".pdf,.txt,application/pdf,text/plain"
+                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="file-title">Title (optional, defaults to the file name)</label>
+                    <input id="file-title" className="input" value={fileTitle} maxLength={255} onChange={(e) => setFileTitle(e.target.value)} />
+                  </div>
+                  <button type="submit" className="btn btn--primary" disabled={busy || !file}>
+                    <Icon name="upload" />
+                    {busy ? 'Working' : 'Upload'}
+                  </button>
+                </form>
+
+                {materials.length === 0 ? (
+                  <p className="muted">No materials uploaded for this course yet.</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Title</th>
+                          <th>Type</th>
+                          <th>Pages</th>
+                          <th>Size</th>
+                          <th>Added</th>
+                          <th>
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {materials.map((m) => (
+                          <tr key={m.id}>
+                            <td>{m.title}</td>
+                            <td>{m.fileType.toUpperCase()}</td>
+                            <td>{m.pageCount}</td>
+                            <td>{formatSize(m.fileSize)}</td>
+                            <td>{formatDate(m.uploadedAt)}</td>
+                            <td>
+                              {confirmMaterial === m.id ? (
+                                <div className="confirm" role="alert">
+                                  <button type="button" className="btn btn--danger btn--small" disabled={busy} onClick={() => removeMaterial(m.id)}>
+                                    Delete
+                                  </button>
+                                  <button type="button" className="btn btn--small" onClick={() => setConfirmMaterial(null)}>
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  aria-label={`Delete ${m.title}`}
+                                  onClick={() => setConfirmMaterial(m.id)}
+                                >
+                                  <Icon name="trash" />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}
