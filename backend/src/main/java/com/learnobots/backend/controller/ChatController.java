@@ -65,7 +65,7 @@ public class ChatController {
                 "Too many requests. Please wait a moment and try again.");
     }
 
-        @ExceptionHandler(IllegalStateException.class)
+    @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, String>> unavailable(IllegalStateException e) {
         log.error("AI service problem: {}", e.getMessage(), e);
         return error(HttpStatus.SERVICE_UNAVAILABLE,

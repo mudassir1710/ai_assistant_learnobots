@@ -146,6 +146,9 @@ public class ChatService {
     public List<MessageView> getMessages(Long sessionId, Long learnerId) {
         ChatSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new NoSuchElementException("Session not found."));
+        if (session.getLearnerId() == null) {
+            throw new ForbiddenException("This session is not available through the history API.");
+        }
         checkOwner(session, learnerId);
         return messageRepository.findBySessionIdOrderByIdAsc(sessionId).stream()
                 .map(m -> new MessageView(m.getId(), m.getRole(), m.getContent(),

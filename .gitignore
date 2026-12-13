@@ -1,4 +1,3 @@
-
 # React
 node_modules/
 dist/
@@ -18,6 +17,5 @@ target/
 # Logs
 *.log
 
-uploads/
-
+# Uploaded files
 uploads/
