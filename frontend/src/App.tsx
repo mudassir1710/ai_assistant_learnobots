@@ -77,7 +77,7 @@ export default function App() {
 
       <div className="app__body">
         <div className="view" hidden={tab !== 'learn'}>
-          <ChatView />
+          <ChatView isActive={tab === 'learn'} />
         </div>
 
         <div className="view" hidden={tab !== 'admin'}>
