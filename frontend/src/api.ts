@@ -4,6 +4,8 @@ const BASE =
   (import.meta.env.VITE_API_URL as string | undefined) ??
   'http://localhost:8080'
 
+const REQUEST_TIMEOUT = 30000
+
 export class ApiError extends Error {
   status: number
 
@@ -43,47 +45,76 @@ async function request<T>(
     headers.set('Content-Type', 'application/json')
   }
 
-  let res: Response
+  const controller = new AbortController()
+
+  const timeout = window.setTimeout(
+    () => controller.abort(),
+    REQUEST_TIMEOUT
+  )
 
   try {
-    res = await fetch(`${BASE}${path}`, {
+    const res = await fetch(`${BASE}${path}`, {
       ...init,
       headers,
+      signal: controller.signal,
     })
-  } catch {
+
+    if (!res.ok) {
+      let message =
+        ERROR_MESSAGES[res.status] ??
+        `Request failed (status ${res.status}).`
+
+      try {
+        const data = await res.json()
+
+        if (
+          data &&
+          typeof data.error === 'string' &&
+          data.error.trim()
+        ) {
+          message = data.error
+        }
+      } catch {
+        if (controller.signal.aborted) {
+          throw new ApiError('The request timed out. Please try again.', 408)
+        }
+      }
+
+      throw new ApiError(message, res.status)
+    }
+
+    if (res.status === 204) {
+      return undefined as T
+    }
+
+    return (await res.json()) as T
+
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error
+    }
+
+    if (controller.signal.aborted) {
+      throw new ApiError(
+        'The server is taking too long to respond. Please try again.',
+        408
+      )
+    }
+
+    if (error instanceof SyntaxError) {
+      throw new ApiError(
+        'The server returned an invalid response.',
+        0
+      )
+    }
+
     throw new ApiError(
       'Cannot connect to the server. Please check that the backend is running.',
       0
     )
+  } finally {
+    window.clearTimeout(timeout)
   }
-
-  if (!res.ok) {
-    let message =
-      ERROR_MESSAGES[res.status] ??
-      `Request failed (status ${res.status}).`
-
-    try {
-      const data = await res.json()
-
-      if (
-        data &&
-        typeof data.error === 'string' &&
-        data.error.trim()
-      ) {
-        message = data.error
-      }
-    } catch {
-      // Use the friendly fallback message.
-    }
-
-    throw new ApiError(message, res.status)
-  }
-
-  if (res.status === 204) {
-    return undefined as T
-  }
-
-  return (await res.json()) as T
 }
 
 export interface ChatPayload {
