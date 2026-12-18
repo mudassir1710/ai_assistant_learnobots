@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icons'
 import { Markdown } from './Markdown'
 import type { ChatMsg } from '../types'
@@ -14,7 +15,7 @@ function GroundedBadge({ grounded }: { grounded: boolean }) {
   return grounded ? (
     <span className="badge badge--verified">
       <Icon name="verified" size={13} />
-      Verified from course material
+      Based on course material
     </span>
   ) : (
     <span className="badge badge--general">
@@ -24,7 +25,40 @@ function GroundedBadge({ grounded }: { grounded: boolean }) {
   )
 }
 
-export function Message({ msg, isPanelMessage, highlightKey, onCite }: Props) {
+export function Message({
+  msg,
+  isPanelMessage,
+  highlightKey,
+  onCite,
+}: Props) {
+  const [copyStatus, setCopyStatus] = useState('')
+  const timer = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current)
+      }
+    }
+  }, [])
+
+  async function copyAnswer() {
+    try {
+      await navigator.clipboard.writeText(msg.content)
+      setCopyStatus('Copied!')
+    } catch {
+      setCopyStatus('Unable to copy')
+    }
+
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current)
+    }
+
+    timer.current = window.setTimeout(() => {
+      setCopyStatus('')
+    }, 2000)
+  }
+
   if (msg.role === 'user') {
     return (
       <div className="msg msg--user">
@@ -49,14 +83,22 @@ export function Message({ msg, isPanelMessage, highlightKey, onCite }: Props) {
     <div className="msg msg--assistant">
       <div className="msg__head">
         <span className="msg__author">LearnOBots</span>
+
         <GroundedBadge grounded={Boolean(msg.grounded)} />
       </div>
+
       <Markdown text={msg.content} />
+
       {sources.length > 0 && (
-        <div className="cites" aria-label="Sources used for this answer">
+        <div
+          className="cites"
+          aria-label="Sources used for this answer"
+        >
           {sources.map((s) => {
             const key = sourceKey(s)
-            const active = isPanelMessage && highlightKey === key
+            const active =
+              isPanelMessage && highlightKey === key
+
             return (
               <button
                 key={key}
@@ -72,6 +114,28 @@ export function Message({ msg, isPanelMessage, highlightKey, onCite }: Props) {
           })}
         </div>
       )}
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          marginTop: 12,
+        }}
+      >
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={copyAnswer}
+          aria-label="Copy answer to clipboard"
+        >
+          Copy answer
+        </button>
+
+        <span className="muted" role="status">
+          {copyStatus}
+        </span>
+      </div>
     </div>
   )
 }
