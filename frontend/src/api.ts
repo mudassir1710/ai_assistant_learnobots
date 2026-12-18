@@ -1,4 +1,4 @@
-import type { ChatReply, Course, Material } from './types'
+﻿import type { ChatReply, Course, Material } from './types'
 
 const BASE =
   (import.meta.env.VITE_API_URL as string | undefined) ??
@@ -210,6 +210,27 @@ export function adminUploadMaterial(
   file: File,
   title: string
 ) {
+  if (!/\.(pdf|txt)$/i.test(file.name)) {
+    throw new ApiError(
+      'Only PDF and TXT files are supported.',
+      400
+    )
+  }
+
+  if (file.size === 0) {
+    throw new ApiError(
+      'The selected file is empty.',
+      400
+    )
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    throw new ApiError(
+      'File size must not exceed 10 MB.',
+      413
+    )
+  }
+
   const form = new FormData()
 
   form.append('file', file)
