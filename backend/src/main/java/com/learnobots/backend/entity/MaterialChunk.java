@@ -21,6 +21,13 @@ public class MaterialChunk {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String text;
 
+    // The vector of the text (see rag.HashingEmbedder), stored as raw bytes.
+    @Column(columnDefinition = "LONGBLOB")
+    private byte[] embedding;
+
+    // Which embedding version produced the vector, so old vectors can be recomputed.
+    private Integer embeddingVersion;
+
     public Long getId() { return id; }
     public Long getCourseId() { return courseId; }
     public void setCourseId(Long courseId) { this.courseId = courseId; }
@@ -30,4 +37,8 @@ public class MaterialChunk {
     public void setPage(Integer page) { this.page = page; }
     public String getText() { return text; }
     public void setText(String text) { this.text = text; }
+    public byte[] getEmbedding() { return embedding; }
+    public void setEmbedding(byte[] embedding) { this.embedding = embedding; }
+    public Integer getEmbeddingVersion() { return embeddingVersion; }
+    public void setEmbeddingVersion(Integer embeddingVersion) { this.embeddingVersion = embeddingVersion; }
 }

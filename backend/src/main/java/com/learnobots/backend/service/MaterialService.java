@@ -3,6 +3,9 @@ package com.learnobots.backend.service;
 import com.learnobots.backend.dto.MaterialView;
 import com.learnobots.backend.entity.Material;
 import com.learnobots.backend.entity.MaterialChunk;
+import com.learnobots.backend.rag.HashingEmbedder;
+import com.learnobots.backend.rag.TextChunker;
+import com.learnobots.backend.rag.VectorCodec;
 import com.learnobots.backend.repository.*;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -26,13 +29,14 @@ public class MaterialService {
 
     private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
     private static final int MAX_TEXT_CHARS = 1_000_000;
-    private static final int CHUNK_SIZE = 1200;
 
     private final CourseRepository courseRepository;
     private final MaterialRepository materialRepository;
     private final MaterialChunkRepository chunkRepository;
     private final ProgressRepository progressRepository;
     private final MessageSourceRepository sourceRepository;
+    private final TextChunker chunker;
+    private final HashingEmbedder embedder;
     private final String storageDir;
 
     public MaterialService(CourseRepository courseRepository,
@@ -40,12 +44,16 @@ public class MaterialService {
                            MaterialChunkRepository chunkRepository,
                            ProgressRepository progressRepository,
                            MessageSourceRepository sourceRepository,
+                           TextChunker chunker,
+                           HashingEmbedder embedder,
                            @Value("${materials.storage.dir:uploads}") String storageDir) {
         this.courseRepository = courseRepository;
         this.materialRepository = materialRepository;
         this.chunkRepository = chunkRepository;
         this.progressRepository = progressRepository;
         this.sourceRepository = sourceRepository;
+        this.chunker = chunker;
+        this.embedder = embedder;
         this.storageDir = storageDir;
     }
 
@@ -172,20 +180,19 @@ public class MaterialService {
         }
     }
 
+    // Each page is cut into overlapping, sentence-aware chunks. Every chunk is embedded once,
+    // here, so a question only has to embed itself.
     private void saveChunks(Material m, List<String> pages) {
         List<MaterialChunk> chunks = new ArrayList<>();
         for (int i = 0; i < pages.size(); i++) {
-            String text = pages.get(i).replaceAll("\\s+", " ").trim();
-            for (int start = 0; start < text.length(); start += CHUNK_SIZE) {
-                String piece = text.substring(start, Math.min(text.length(), start + CHUNK_SIZE));
-                if (piece.isBlank()) {
-                    continue;
-                }
+            for (String piece : chunker.split(pages.get(i))) {
                 MaterialChunk c = new MaterialChunk();
                 c.setCourseId(m.getCourseId());
                 c.setMaterialId(m.getId());
                 c.setPage(i + 1);
                 c.setText(piece);
+                c.setEmbedding(VectorCodec.encode(embedder.embed(piece)));
+                c.setEmbeddingVersion(HashingEmbedder.VERSION);
                 chunks.add(c);
             }
         }
