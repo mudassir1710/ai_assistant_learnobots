@@ -10,56 +10,144 @@ interface Props {
 }
 
 function starters(course: Course, materials: Material[]): string[] {
-  const list = [`Give me an overview of ${course.title}`]
-  if (materials[0]) list.push(`Explain the main ideas in ${materials[0].title}`)
-  list.push(`Quiz me with one question about ${course.title}`)
-  return list
+  const questions = [
+    `Give me an overview of ${course.title}`,
+    `Explain the key concepts of ${course.title} in simple terms`,
+    `Quiz me with one question about ${course.title}`,
+    `Help me prepare for an exam in ${course.title}`,
+    `Create a short revision guide for ${course.title}`,
+  ]
+
+  if (materials[0]) {
+    questions.push(
+      `Summarize the main ideas in ${materials[0].title}`
+    )
+  }
+
+  return questions
 }
 
-export function EmptyState({ course, materials, materialsError, onAsk }: Props) {
+export function EmptyState({
+  course,
+  materials,
+  materialsError,
+  onAsk,
+}: Props) {
+  const materialCount = materials?.length ?? 0
+
   return (
     <div className="empty">
-      <p className="eyebrow">Course</p>
-      <h1>{course.title}</h1>
-      {course.description && <p className="empty__lead">{course.description}</p>}
+      <p className="eyebrow">Your AI learning assistant</p>
 
-      <section className="empty__section" aria-labelledby="materials-heading">
+      <h1>Welcome to {course.title}</h1>
+
+      {course.description && (
+        <p className="empty__lead">
+          {course.description}
+        </p>
+      )}
+
+      <p className="empty__lead">
+        Ask questions, revise important concepts,
+        practise for exams and explore your course materials.
+      </p>
+
+      <section
+        className="empty__section"
+        aria-labelledby="materials-heading"
+      >
         <h2 id="materials-heading">Course materials</h2>
-        {materials === null && !materialsError && <p className="muted">Loading materials</p>}
-        {materialsError && <p className="muted">Materials could not be loaded. {materialsError}</p>}
-        {materials && materials.length === 0 && (
-          <p className="muted">
-            No materials have been uploaded for this course yet. Answers will be general explanations without
-            sources.
+
+        {materials === null && !materialsError && (
+          <p className="muted" role="status">
+            Loading available course materials...
           </p>
         )}
-        {materials && materials.length > 0 && (
-          <ul className="material-list">
-            {materials.map((m) => (
-              <li key={m.id} className="material">
-                <Icon name="file" size={18} />
-                <div>
-                  <div className="material__title">{m.title}</div>
-                  <div className="material__meta">
-                    {m.fileType.toUpperCase()} · {m.pageCount} {m.pageCount === 1 ? 'page' : 'pages'} ·{' '}
-                    {formatSize(m.fileSize)}
+
+        {materialsError && (
+          <div className="notice notice--error" role="alert">
+            Materials could not be loaded. {materialsError}
+          </div>
+        )}
+
+        {materials && materialCount === 0 && (
+          <p className="muted">
+            No course materials are available yet.
+            You can still ask questions, but answers
+            may be based on general knowledge.
+          </p>
+        )}
+
+        {materials && materialCount > 0 && (
+          <>
+            <p className="muted">
+              {materialCount}{' '}
+              {materialCount === 1 ? 'document' : 'documents'}
+              {' available for learning.'}
+            </p>
+
+            <ul className="material-list">
+              {materials.map((material) => (
+                <li key={material.id} className="material">
+                  <Icon name="file" size={18} />
+
+                  <div>
+                    <div className="material__title">
+                      {material.title}
+                    </div>
+
+                    <div className="material__meta">
+                      {material.fileType.toUpperCase()}
+                      {' | '}
+                      {material.pageCount}{' '}
+                      {material.pageCount === 1
+                        ? 'page'
+                        : 'pages'}
+                      {' | '}
+                      {formatSize(material.fileSize)}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
-      <section className="empty__section" aria-labelledby="starters-heading">
-        <h2 id="starters-heading">Ask something</h2>
+      <section
+        className="empty__section"
+        aria-labelledby="starters-heading"
+      >
+        <h2 id="starters-heading">
+          Suggested study questions
+        </h2>
+
+        <p className="muted">
+          Choose a question below or type your own.
+        </p>
+
         <div className="starters">
-          {starters(course, materials ?? []).map((q) => (
-            <button key={q} type="button" className="starter" onClick={() => onAsk(q)}>
-              {q}
+          {starters(course, materials ?? []).map((question) => (
+            <button
+              key={question}
+              type="button"
+              className="starter"
+              onClick={() => onAsk(question)}
+            >
+              {question}
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="empty__section">
+        <h2>Study tip</h2>
+
+        <p className="muted">
+          Ask specific questions for more useful answers.
+          Review the provided sources and compare AI
+          explanations with your original course notes.
+        </p>
       </section>
     </div>
   )
