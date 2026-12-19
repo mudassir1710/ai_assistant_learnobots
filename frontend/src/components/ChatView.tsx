@@ -10,7 +10,7 @@ import { messageOf, uid } from '../lib/format'
 import { loadConversations, saveConversations } from '../storage'
 import type { ChatMsg, Conversation, Course, Material } from '../types'
 
-export default function ChatView() {
+export default function ChatView({ isActive }: { isActive: boolean }) {
   const [courses, setCourses] = useState<Course[]>([])
   const [coursesLoading, setCoursesLoading] = useState(true)
   const [coursesError, setCoursesError] = useState<string | null>(null)
@@ -27,12 +27,22 @@ export default function ChatView() {
   const threadRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (!isActive) return
+
     let cancelled = false
+
     getCourses()
       .then((list) => {
         if (cancelled) return
+
         setCourses(list)
-        setCourseId((prev) => prev ?? list[0]?.id ?? null)
+        setCoursesError(null)
+
+        setCourseId((prev) =>
+          list.some((course) => course.id === prev)
+            ? prev
+            : list[0]?.id ?? null
+        )
       })
       .catch((e: unknown) => {
         if (!cancelled) setCoursesError(messageOf(e))
@@ -40,16 +50,19 @@ export default function ChatView() {
       .finally(() => {
         if (!cancelled) setCoursesLoading(false)
       })
+
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [isActive])
 
   useEffect(() => {
-    if (courseId === null) return
+    if (!isActive || courseId === null) return
+
     let cancelled = false
     setMaterials(null)
     setMaterialsError(null)
+
     getCourseMaterials(courseId)
       .then((list) => {
         if (!cancelled) setMaterials(list)
@@ -57,28 +70,45 @@ export default function ChatView() {
       .catch((e: unknown) => {
         if (!cancelled) setMaterialsError(messageOf(e))
       })
+
     return () => {
       cancelled = true
     }
-  }, [courseId])
+  }, [courseId, isActive])
 
   useEffect(() => {
     saveConversations(conversations)
   }, [conversations])
 
   const course = courses.find((c) => c.id === courseId) ?? null
+
   const courseConvs = conversations
     .filter((c) => c.courseId === courseId)
     .sort((a, b) => b.updatedAt - a.updatedAt)
-  const active = conversations.find((c) => c.id === activeId && c.courseId === courseId) ?? null
+
+  const active = conversations.find(
+    (c) => c.id === activeId && c.courseId === courseId
+  ) ?? null
+
   const messages = active?.messages ?? []
 
-  const lastAssistant = messages.findLast((m) => m.role === 'assistant' && !m.isError) ?? null
-  const panelMsg = messages.find((m) => m.id === panelMsgId) ?? lastAssistant
+  const lastAssistant = messages.findLast(
+    (m) => m.role === 'assistant' && !m.isError
+  ) ?? null
+
+  const panelMsg = messages.find(
+    (m) => m.id === panelMsgId
+  ) ?? lastAssistant
 
   useEffect(() => {
     const el = threadRef.current
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+
+    if (el) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: 'smooth',
+      })
+    }
   }, [messages.length, sending])
 
   function resetPanel() {
@@ -106,7 +136,10 @@ export default function ChatView() {
   }
 
   function deleteConv(id: string) {
-    setConversations((list) => list.filter((c) => c.id !== id))
+    setConversations((list) =>
+      list.filter((c) => c.id !== id)
+    )
+
     if (activeId === id) setActiveId(null)
   }
 
@@ -118,16 +151,23 @@ export default function ChatView() {
 
   async function send(text: string) {
     if (courseId === null || sending) return
+
     const clean = text.trim()
     if (!clean) return
 
-    const userMsg: ChatMsg = { id: uid(), role: 'user', content: clean }
+    const userMsg: ChatMsg = {
+      id: uid(),
+      role: 'user',
+      content: clean,
+    }
+
     const sessionId = active?.sessionId ?? null
     let convId = active?.id ?? null
 
     if (convId === null) {
       const created = uid()
       convId = created
+
       const conv: Conversation = {
         id: created,
         sessionId: null,
@@ -136,21 +176,36 @@ export default function ChatView() {
         updatedAt: Date.now(),
         messages: [userMsg],
       }
+
       setConversations((list) => [conv, ...list])
       setActiveId(created)
     } else {
       const existing = convId
+
       setConversations((list) =>
         list.map((c) =>
-          c.id === existing ? { ...c, messages: [...c.messages, userMsg], updatedAt: Date.now() } : c,
-        ),
+          c.id === existing
+            ? {
+                ...c,
+                messages: [...c.messages, userMsg],
+                updatedAt: Date.now(),
+              }
+            : c
+        )
       )
     }
 
     const targetId = convId
     setSending(true)
+
     try {
-      const reply = await sendChat({ courseId, message: clean, sessionId, learnerId: null })
+      const reply = await sendChat({
+        courseId,
+        message: clean,
+        sessionId,
+        learnerId: null,
+      })
+
       const botMsg: ChatMsg = {
         id: uid(),
         role: 'assistant',
@@ -158,6 +213,7 @@ export default function ChatView() {
         grounded: reply.grounded,
         sources: reply.sources,
       }
+
       setConversations((list) =>
         list.map((c) =>
           c.id === targetId
@@ -167,15 +223,29 @@ export default function ChatView() {
                 messages: [...c.messages, botMsg],
                 updatedAt: Date.now(),
               }
-            : c,
-        ),
+            : c
+        )
       )
+
       setPanelMsgId(botMsg.id)
       setHighlightKey(null)
     } catch (e) {
-      const errMsg: ChatMsg = { id: uid(), role: 'assistant', content: messageOf(e), isError: true }
+      const errMsg: ChatMsg = {
+        id: uid(),
+        role: 'assistant',
+        content: messageOf(e),
+        isError: true,
+      }
+
       setConversations((list) =>
-        list.map((c) => (c.id === targetId ? { ...c, messages: [...c.messages, errMsg] } : c)),
+        list.map((c) =>
+          c.id === targetId
+            ? {
+                ...c,
+                messages: [...c.messages, errMsg],
+              }
+            : c
+        )
       )
     } finally {
       setSending(false)
@@ -184,7 +254,11 @@ export default function ChatView() {
 
   return (
     <div className="chat" data-sources={sourcesOpen}>
-      <div className="backdrop" data-show={sidebarOpen} onClick={() => setSidebarOpen(false)} />
+      <div
+        className="backdrop"
+        data-show={sidebarOpen}
+        onClick={() => setSidebarOpen(false)}
+      />
 
       <Sidebar
         courses={courses}
@@ -210,7 +284,11 @@ export default function ChatView() {
           >
             <Icon name="menu" size={18} />
           </button>
-          <div className="chat__title">{course ? course.title : 'LearnOBots'}</div>
+
+          <div className="chat__title">
+            {course ? course.title : 'LearnOBots'}
+          </div>
+
           <button
             type="button"
             className="btn btn--ghost"
@@ -225,11 +303,18 @@ export default function ChatView() {
         <div className="thread" ref={threadRef}>
           <div className="thread__inner">
             {!course && !coursesLoading && !coursesError && (
-              <p className="muted">Select a course to begin.</p>
+              <p className="muted">
+                Select a course to begin.
+              </p>
             )}
 
             {course && messages.length === 0 && (
-              <EmptyState course={course} materials={materials} materialsError={materialsError} onAsk={send} />
+              <EmptyState
+                course={course}
+                materials={materials}
+                materialsError={materialsError}
+                onAsk={send}
+              />
             )}
 
             {messages.map((m) => (
@@ -251,7 +336,11 @@ export default function ChatView() {
         </div>
 
         {course && (
-          <Composer disabled={sending} placeholder={`Ask a question about ${course.title}`} onSend={send} />
+          <Composer
+            disabled={sending}
+            placeholder={`Ask a question about ${course.title}`}
+            onSend={send}
+          />
         )}
       </main>
 
