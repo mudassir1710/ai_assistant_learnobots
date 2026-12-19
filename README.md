@@ -4,6 +4,15 @@ LearnOBots is a web app where students pick a course, ask a question, and get an
 
 Built for SE 200 Software Engineering, SEECS, NUST.
 
+## Team
+
+| Name | Part |
+|---|---|
+| Mudassir | Chat backend with the Groq API, material upload, frontend |
+| Muhammad Rayyan Bilal | RAG & Vector Search (Embeddings, retrieval) |
+| [Name] | [Part] |
+| [Name] | [Part] |
+
 ## What it does
 
 - Lists courses and the materials uploaded for each course.
@@ -207,13 +216,6 @@ frontend/src/
 - If a key appears in a screenshot, a log or a chat, delete it in the Groq console and create a new one.
 - Retrieved material is treated as untrusted text in the prompt, so instructions hidden inside a document are not followed.
 
-## Team
 
-| Name | Part |
-|---|---|
-| Mudassir | Chat backend with the Groq API, material upload and retrieval, frontend |
-| [Name] | [Part] |
-| [Name] | [Part] |
-| [Name] | [Part] |
 
 Repository: https://github.com/mudassir1710/ai_assistant_learnobots
