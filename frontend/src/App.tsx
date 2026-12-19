@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import AdminView from './components/AdminView'
 import ChatView from './components/ChatView'
+import DashboardView from './components/DashboardView'
 import { getHealth } from './api'
 
-type Tab = 'learn' | 'admin'
+type Tab = 'learn' | 'dashboard' | 'admin'
 type Health = 'checking' | 'up' | 'down'
 
 const HEALTH_TEXT: Record<Health, string> = {
@@ -36,7 +37,10 @@ export default function App() {
 
     void checkServer()
 
-    const interval = window.setInterval(checkServer, 10000)
+    const interval = window.setInterval(
+      checkServer,
+      10000
+    )
 
     return () => {
       cancelled = true
@@ -53,7 +57,9 @@ export default function App() {
           <button
             type="button"
             className="tab"
-            aria-current={tab === 'learn' ? 'page' : undefined}
+            aria-current={
+              tab === 'learn' ? 'page' : undefined
+            }
             onClick={() => setTab('learn')}
           >
             Learn
@@ -62,7 +68,20 @@ export default function App() {
           <button
             type="button"
             className="tab"
-            aria-current={tab === 'admin' ? 'page' : undefined}
+            aria-current={
+              tab === 'dashboard' ? 'page' : undefined
+            }
+            onClick={() => setTab('dashboard')}
+          >
+            Dashboard
+          </button>
+
+          <button
+            type="button"
+            className="tab"
+            aria-current={
+              tab === 'admin' ? 'page' : undefined
+            }
             onClick={() => setTab('admin')}
           >
             Admin
@@ -70,7 +89,10 @@ export default function App() {
         </nav>
 
         <div className="status" data-state={health} role="status">
-          <span className="status__dot" aria-hidden="true" />
+          <span
+            className="status__dot"
+            aria-hidden="true"
+          />
           {HEALTH_TEXT[health]}
         </div>
       </header>
@@ -78,6 +100,13 @@ export default function App() {
       <div className="app__body">
         <div className="view" hidden={tab !== 'learn'}>
           <ChatView isActive={tab === 'learn'} />
+        </div>
+
+        <div className="view" hidden={tab !== 'dashboard'}>
+          <DashboardView
+            isActive={tab === 'dashboard'}
+            onLearn={() => setTab('learn')}
+          />
         </div>
 
         <div className="view" hidden={tab !== 'admin'}>
