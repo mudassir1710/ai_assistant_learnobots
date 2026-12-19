@@ -17,7 +17,7 @@ Built for SE 200 Software Engineering, SEECS, NUST.
 
 - Lists courses and the materials uploaded for each course.
 - Answers questions in simple language using the Groq API.
-- Finds matching passages in uploaded PDF and TXT files and cites them.
+- Finds matching passages in uploaded PDF and TXT files with hybrid search (keywords + vectors) and cites them.
 - Labels every answer as **Verified from course material** or **General knowledge**.
 - Keeps each conversation in a session, so follow-up questions have context.
 - Gives administrators a screen to manage courses and upload or delete materials.
@@ -161,7 +161,23 @@ Chat response:
 
 Errors always look like `{ "error": "message" }`. Status codes: 400 invalid input, 401 wrong admin key, 403 not your session, 404 not found, 429 AI rate limit, 503 AI service unavailable.
 
+## How retrieval works
+
+[#how-retrieval-works](#how-retrieval-works)
+
+Code: `backend/src/main/java/com/learnobots/backend/rag/`
+
+1. **Upload**: each page is split into chunks of about 900 characters at sentence boundaries, with 150 characters of overlap (`TextChunker`). Each chunk is turned into a 512-number vector (`HashingEmbedder`) and saved with the chunk.
+2. **Question**: the question is analysed the same way (lower case, stop words removed, word endings and synonyms normalised, `TextAnalyzer`) and turned into a vector.
+3. **Two rankings**: chunks are ranked by BM25 keyword score (`Bm25Index`) and by cosine similarity to the question vector (`VectorMath`). A chunk must share a word with the question or reach a cosine of 0.30 to be considered.
+4. **Merge**: the two rankings are combined with Reciprocal Rank Fusion (`RankFusion`).
+5. **Diversity**: Maximal Marginal Relevance (`MmrSelector`) picks the top 4 so that near-copies of the same passage are not all sent to the AI.
+6. **Answer**: the chosen passages go to the Groq model. If none qualify, the answer is labelled General knowledge.
+
+Settings are in `application.properties` under `rag.`. Chunks uploaded before vector search existed are embedded automatically when the backend starts. To see what the retriever finds for a question, call `GET /api/admin/rag/search?courseId=1&q=what is a loop` with the `X-Admin-Key` header.
+
 ## Tests
+
 
 ```powershell
 cd backend
@@ -181,6 +197,7 @@ npm run build
 backend/src/main/java/com/learnobots/backend/
   controller/   REST endpoints
   service/      chat logic, Groq client, material upload, retriever
+  rag/          text analysis, chunking, embeddings, BM25, rank fusion, MMR
   entity/       database tables
   repository/   database access
   dto/          request and response objects
@@ -195,7 +212,7 @@ frontend/src/
 
 - There is no student login. The chat history shown in the browser is stored in that browser only.
 - Learner progress and study recommendations are not built yet. The database tables for them exist.
-- Passage search is keyword based, so a question must share words with the material. It does not understand synonyms.
+- Vectors are made with a local hashing embedder, not a neural model. Word forms (loop, looping) and a few programming synonyms (function = method) match, but unrelated words that mean the same thing do not.
 - Cross-origin requests are allowed only from `http://localhost:5173`. Change this before hosting the app.
 
 ## Troubleshooting
