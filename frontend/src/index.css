@@ -1080,3 +1080,168 @@ ul {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* ---------- Enhanced mobile responsiveness ---------- */
+
+@media (hover: none) {
+  .conv__delete {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    height: 96px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 44px 44px;
+    gap: 0 8px;
+    padding: 0 12px;
+  }
+
+  .brand {
+    font-size: 16px;
+  }
+
+  .status {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 11px;
+  }
+
+  .tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .sidebar,
+  .sources {
+    top: 96px;
+    max-width: 90vw;
+  }
+
+  .sources__inner {
+    width: 100%;
+  }
+
+  .backdrop[data-show='true'] {
+    inset: 96px 0 0 0;
+  }
+
+  .chat__header {
+    padding: 10px 12px;
+  }
+
+  .thread__inner {
+    padding: 16px 12px 8px;
+    gap: 16px;
+  }
+
+  .empty h1 {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+  }
+
+  .material-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .starter {
+    width: 100%;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+
+  .bubble {
+    max-width: 90%;
+  }
+
+  .msg__head {
+    flex-wrap: wrap;
+  }
+
+  .md {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
+  .composer {
+    padding: 8px 10px 12px;
+  }
+
+  .composer textarea {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .composer__hint {
+    font-size: 11px;
+  }
+
+  .send {
+    width: 44px;
+    height: 44px;
+  }
+
+  .admin {
+    padding: 16px 12px;
+  }
+
+  .admin__head {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .admin__head h1 {
+    font-size: 20px;
+  }
+
+  .admin__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .card {
+    min-width: 0;
+    padding: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .input {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+
+  .btn {
+    min-height: 40px;
+  }
+
+  .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .lock {
+    margin: 24px auto;
+  }
+
+  .conv__delete {
+    opacity: 1;
+  }
+}
