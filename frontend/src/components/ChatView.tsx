@@ -57,7 +57,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
   }, [isActive])
 
   useEffect(() => {
-    if (courseId === null) return
+    if (!isActive || courseId === null) return
 
     let cancelled = false
     setMaterials(null)
@@ -74,7 +74,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
     return () => {
       cancelled = true
     }
-  }, [courseId])
+  }, [courseId, isActive])
 
   useEffect(() => {
     saveConversations(conversations)
