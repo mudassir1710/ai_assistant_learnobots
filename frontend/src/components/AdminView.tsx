@@ -40,6 +40,22 @@ export default function AdminView() {
   const [file, setFile] = useState<File | null>(null)
   const [fileTitle, setFileTitle] = useState('')
   const [fileInputKey, setFileInputKey] = useState(0)
+  const [uploading, setUploading] = useState(false)
+  const fileError = file
+    ? !/\.(pdf|txt)$/i.test(file.name)
+      ? 'Only PDF and TXT files are supported.'
+      : file.size === 0
+        ? 'The selected file is empty.'
+        : file.size > 10 * 1024 * 1024
+          ? 'File size must not exceed 10 MB.'
+          : null
+    : null
+
+  function clearFile() {
+    setFile(null)
+    setFileTitle('')
+    setFileInputKey((k) => k + 1)
+  }
 
   useEffect(() => {
     const stored = getAdminKey()
@@ -71,6 +87,7 @@ export default function AdminView() {
       return
     }
     let cancelled = false
+    setMaterials([])
     adminListMaterials(adminKey, selectedId)
       .then((list) => {
         if (!cancelled) setMaterials(list)
@@ -91,6 +108,7 @@ export default function AdminView() {
     setCourses([])
     setMaterials([])
     setSelectedId(null)
+    clearFile()
     setNotice(message ? { kind: 'error', text: message } : null)
   }
 
@@ -178,16 +196,15 @@ export default function AdminView() {
 
   function upload(e: FormEvent) {
     e.preventDefault()
-    if (!file || selectedId === null) return
+    if (busy || !file || fileError || selectedId === null) return
     const target = selectedId
     const chosen = file
+    setUploading(true)
     void run(async () => {
       const created = await adminUploadMaterial(adminKey, target, chosen, fileTitle)
       setMaterials((list) => [...list, created])
-      setFile(null)
-      setFileTitle('')
-      setFileInputKey((k) => k + 1)
-    }, 'Material uploaded and indexed for search.')
+      clearFile()
+    }, 'Material uploaded and indexed for search.').finally(() => setUploading(false))
   }
 
   function removeMaterial(id: number) {
@@ -246,7 +263,7 @@ export default function AdminView() {
       <div className="admin__inner">
         <div className="admin__head">
           <h1>Administration</h1>
-          <button type="button" className="btn" onClick={() => lock()}>
+          <button type="button" className="btn" disabled={busy} onClick={() => lock()}>
             <Icon name="lock" />
             Lock
           </button>
@@ -304,7 +321,7 @@ export default function AdminView() {
                   ) : (
                     <>
                       <div className="course-row__main">
-                        <button type="button" className="course-pick" onClick={() => setSelectedId(c.id)}>
+                        <button type="button" className="course-pick" disabled={busy} onClick={() => { clearFile(); setSelectedId(c.id) }}>
                           <strong>{c.title}</strong>
                           <span>{c.description || 'No description'}</span>
                         </button>
@@ -356,18 +373,29 @@ export default function AdminView() {
                       id="file"
                       className="input"
                       type="file"
+                      disabled={busy}
+                      aria-invalid={Boolean(fileError)}
+                      aria-describedby={fileError ? "upload-error" : undefined}
                       accept=".pdf,.txt,application/pdf,text/plain"
                       onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                     />
                   </div>
+                  {file && (
+                    <div style={{ marginBottom: 12 }}>
+                      <p className="muted">Selected: {file.name} ({formatSize(file.size)})</p>
+                      {fileError && <p id="upload-error" className="notice notice--error" role="alert">{fileError}</p>}
+                      <button type="button" className="btn btn--small" disabled={busy} onClick={clearFile}>Clear file</button>
+                    </div>
+                  )}
                   <div className="field">
                     <label htmlFor="file-title">Title (optional, defaults to the file name)</label>
-                    <input id="file-title" className="input" value={fileTitle} maxLength={255} onChange={(e) => setFileTitle(e.target.value)} />
+                    <input id="file-title" className="input" disabled={busy} value={fileTitle} maxLength={255} onChange={(e) => setFileTitle(e.target.value)} />
                   </div>
-                  <button type="submit" className="btn btn--primary" disabled={busy || !file}>
+                  <button type="submit" className="btn btn--primary" disabled={busy || !file || Boolean(fileError)}>
                     <Icon name="upload" />
-                    {busy ? 'Working' : 'Upload'}
+                    {uploading ? 'Uploading...' : 'Upload'}
                   </button>
+                  {uploading && <p className="muted" role="status">Uploading and indexing your document...</p>}
                 </form>
 
                 {materials.length === 0 ? (
