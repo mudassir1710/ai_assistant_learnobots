@@ -4,15 +4,14 @@ import com.learnobots.backend.entity.Material;
 import com.learnobots.backend.entity.MaterialChunk;
 import com.learnobots.backend.repository.MaterialChunkRepository;
 import com.learnobots.backend.repository.MaterialRepository;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
 import java.util.stream.Collectors;
 
-// Finds the chunks of a course that share the most words with the question.
+// The first, plain word-overlap retriever. HybridCourseRetriever is used instead; this one is kept
+// as a simple fallback and as a reference for comparison.
 @Component
-@Primary
 public class KeywordCourseRetriever implements CourseRetriever {
 
     private static final int MAX_PASSAGES = 3;
