@@ -18,9 +18,10 @@ Built for SE 200 Software Engineering, SEECS, NUST.
 - Lists courses and the materials uploaded for each course.
 - Answers questions in simple language using the Groq API.
 - Finds matching passages in uploaded PDF and TXT files with hybrid search (keywords + vectors) and cites them.
-- Labels every answer as **Verified from course material** or **General knowledge**.
+- Labels answers as **Based on course material** or **General knowledge**.
 - Keeps each conversation in a session, so follow-up questions have context.
-- Gives administrators a screen to manage courses and upload or delete materials.
+- Lets administrators manage courses, materials and synthetic learners.
+- Tracks each demo learner's material progress and shows their chats from the current browser.
 
 ## Technology
 
@@ -126,6 +127,14 @@ An answer with supporting evidence should show **Based on course material** and 
 - Uploaded files are stored in `backend/uploads/`. This folder is not committed to Git.
 - A database rollback triggers cleanup of new uploads. Deletion stages each file in the same folder with a `.pending-delete` suffix. Spring restores it on rollback or removes it after commit. If the process stops mid-operation or cleanup fails, reconcile the staged file against the corresponding material row before restoring or removing it.
 
+## Synthetic learners and progress
+
+Use **Admin → Learners** to create demo profiles with fictitious names and unique addresses such as `demo@example.test`. Only administrators can see email addresses. Lock the admin screen before sharing the browser.
+
+In **Learn**, choose a demo learner in the course menu. Select **New chat** to see the course materials and change a status. The choices are **Not started** (`NOT_STARTED`), **In progress** (`IN_PROGRESS`) and **Completed** (`COMPLETED`). Each change saves to MySQL. A material with no saved row starts at `NOT_STARTED` with a null `updatedAt`.
+
+Selection does not authenticate anyone. Anyone with API access can see demo names and read or change synthetic progress. Linked history additionally requires the original browser cookie. Anyone sharing that browser profile can select its learners. Switching clears the current transcript and draft, and keeps the course selected. Reloading starts in anonymous mode. Reselect a learner to reopen linked chats. Anonymous chats stay anonymous.
+
 ## API overview
 
 | Method and path | Purpose |
@@ -133,6 +142,9 @@ An answer with supporting evidence should show **Based on course material** and 
 | `GET /api/health` | Backend status |
 | `GET /api/courses` | List courses |
 | `GET /api/courses/{id}/materials` | List the materials of a course |
+| `GET /api/learners` | List synthetic learner IDs and display names only |
+| `GET /api/learners/{learnerId}/courses/{courseId}/progress` | One entry per material with learner, course and material IDs, status and last modification time |
+| `PUT /api/learners/{learnerId}/courses/{courseId}/progress/{materialId}` | Save a status using a JSON body such as `{"status":"IN_PROGRESS"}` |
 | `POST /api/chat` | Start a chat or continue one owned by this browser |
 | `GET /api/chat/sessions?learnerId=` | This browser's active sessions for the specified learner |
 | `GET /api/chat/sessions/{id}/messages?learnerId=` | This browser's messages for that linked learner and session |
@@ -145,6 +157,10 @@ Admin requests need the header `X-Admin-Key`. A missing or wrong key returns 401
 | `GET, PUT, DELETE /api/admin/courses/{id}` | View, edit or delete a course (deleting removes its materials, progress and chats) |
 | `GET, POST /api/admin/courses/{id}/materials` | List or upload materials |
 | `GET, PUT, DELETE /api/admin/materials/{id}` | View, rename or delete a material |
+| `GET, POST /api/admin/learners` | List learners or add one with a JSON body containing `name` and `email` |
+| `GET, PUT, DELETE /api/admin/learners/{id}` | View or update a learner, or delete that learner and their progress, sessions, messages and citations |
+
+Learner names must contain 1–255 characters after trimming. The service trims and lowercases email addresses, requires a valid address of at most 254 characters and returns 409 on a duplicate. The learner response also contains `id` and `createdAt`. Progress updates require an existing learner and a material in the specified course. Missing or mismatched resources return 404 and invalid states return 400.
 
 Chat request:
 
@@ -219,7 +235,7 @@ frontend/src/
 ## Known limits
 
 - There is no student login. A browser profile shares one chat credential for up to 30 days. Clearing cookies or reaching expiry ends server access. Local transcripts can remain readable on a shared profile. Use synthetic data only.
-- Learner progress and study recommendations are not built yet. The database tables for them exist.
+- Progress is stored on the server. Dashboard message counts for a selected learner cover chats opened in the current visit. Study suggestions still use simple rules.
 - Vectors are made with a local hashing embedder, not a neural model. Word forms (loop, looping) and a few programming synonyms (function = method) match, but unrelated words that mean the same thing do not.
 - Cross-origin requests are allowed only from `http://localhost:5173`. Change this before hosting the app.
 

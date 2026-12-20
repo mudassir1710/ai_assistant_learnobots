@@ -29,8 +29,9 @@ and receive AI-generated answers with source references.
 - API request timeout handling.
 - Chat input validation and character counting.
 - Copy answer functionality.
-- Conversation history and search.
-- Conversation deletion confirmation.
+- Anonymous history and search in local storage, with confirmation before removing a local copy.
+- Synthetic learner selection, browser-owned chat history and saved material progress.
+- Administrator controls for adding, editing and deleting synthetic learners.
 - Source reference display and deduplication.
 - Suggested study questions.
 - Admin course management.
@@ -45,7 +46,9 @@ and receive AI-generated answers with source references.
 - App.tsx: Main application and navigation.
 - api.ts: Backend API communication.
 - types.ts: TypeScript data interfaces.
-- storage.ts: Local conversation storage.
+- `storage.ts` keeps only anonymous conversations in local storage.
+- `LearnerPicker.tsx` and `LearnerAdmin.tsx` handle synthetic profiles.
+- `lib/history.ts` merges the selected learner's authorized sessions and restores messages on demand.
 - index.css: Application styling.
 - ChatView.tsx: Learner chat interface.
 - AdminView.tsx: Admin management interface.
@@ -95,13 +98,10 @@ Test coverage includes:
 - Conversation storage and retrieval.
 - Invalid storage data handling.
 - Conversation storage limits.
-- Admin credential handling.
+- Admin credential handling, learner CRUD and scoped progress requests.
+- Learner switching, delayed history results and isolation from the anonymous cache.
 
-Test results:
-
-- Test files passed: 2
-- Tests passed: 21
-- Tests failed: 0
+The Phase 4 run passed 48 tests in four files with zero failures.
 
 ## Production Build
 
@@ -126,10 +126,10 @@ Backend authorization and validation remain necessary.
 
 ## Current Limitations
 
-- Learner activity statistics use browser storage.
+- Anonymous statistics use browser storage. Linked message counts include chats opened during the current visit.
 - Recommendations are rule-based.
-- Server-side academic progress integration is pending.
-- Student management requires backend support.
+- Selection is for synthetic learners only. Anyone can view or change demo progress. The browser cookie is required for linked chats and is shared across users of the same browser profile.
+- Reloading starts anonymously. Select the demo learner again to fetch linked session summaries. Saved messages include their original grounding flag. Historical citation details are absent from the current message API.
 - AI responses require a configured backend AI service.
 - Full browser and API integration testing is pending.
 - Dependency security audit findings require review.
