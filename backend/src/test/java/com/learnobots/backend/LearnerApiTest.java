@@ -5,6 +5,8 @@ import com.learnobots.backend.config.WebConfig;
 import com.learnobots.backend.controller.AdminLearnerController;
 import com.learnobots.backend.controller.ApiExceptionHandler;
 import com.learnobots.backend.controller.LearnerController;
+import com.learnobots.backend.controller.ProgressController;
+import com.learnobots.backend.service.ProgressService;
 import com.learnobots.backend.dto.LearnerOption;
 import com.learnobots.backend.entity.*;
 import com.learnobots.backend.repository.*;
@@ -44,7 +46,8 @@ class LearnerApiTest {
     @TestConfiguration
     @EnableWebMvc
     @Import({FrontendOrigins.class, WebConfig.class, AdminKeyInterceptor.class, ApiExceptionHandler.class,
-            AdminLearnerController.class, LearnerController.class, LearnerService.class})
+            AdminLearnerController.class, LearnerController.class, LearnerService.class,
+            ProgressController.class, ProgressService.class})
     static class MvcConfig {}
 
     private static final String API = "/api/admin/learners";
@@ -53,6 +56,8 @@ class LearnerApiTest {
     private static final String INPUT = """
             {"name":"  Demo Two  ","email":" Demo+2@Example.TEST "}
             """;
+    @MockitoBean CourseRepository courses;
+    @MockitoBean MaterialRepository materials;
     @MockitoBean LearnerRepository learners;
     @MockitoBean ProgressRepository progress;
     @MockitoBean ChatSessionRepository sessions;
@@ -155,6 +160,116 @@ class LearnerApiTest {
             mvc.perform(request.header(KEY, "synthetic")).andExpect(status().isNotFound());
         }
         verifyNoInteractions(sessions, progress, messages, sources);
+    }
+
+    private static final String TRACK = "/api/learners/7/courses/2/progress";
+
+    private Material material(Long id) {
+        var document = new Material();
+        document.setCourseId(2L);
+        ReflectionTestUtils.setField(document, "id", id);
+        return document;
+    }
+
+    private Progress saved(Long courseId) {
+        var row = new Progress();
+        row.setLearnerId(7L);
+        row.setCourseId(courseId);
+        row.setMaterialId(11L);
+        row.setStatus("COMPLETED");
+        ReflectionTestUtils.setField(row, "updatedAt", LocalDateTime.of(2026, 1, 1, 12, 0));
+        return row;
+    }
+
+    @Test
+    void listsOnlyCurrentMaterialsWithScopedProgressAndDefaults() throws Exception {
+        when(learners.existsById(7L)).thenReturn(true);
+        when(courses.existsById(2L)).thenReturn(true);
+        when(materials.findByCourseId(2L)).thenReturn(List.of(material(11L), material(12L)));
+        when(progress.findByLearnerIdAndCourseId(7L, 2L)).thenReturn(List.of(saved(2L)));
+        mvc.perform(get(TRACK).header("Origin", "http://localhost:5173")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].learnerId").value(7))
+                .andExpect(jsonPath("$[0].courseId").value(2))
+                .andExpect(jsonPath("$[0].materialId").value(11))
+                .andExpect(jsonPath("$[0].updatedAt").exists())
+                .andExpect(jsonPath("$[0].status").value("COMPLETED"))
+                .andExpect(jsonPath("$[1].materialId").value(12))
+                .andExpect(jsonPath("$[1].updatedAt").isEmpty())
+                .andExpect(jsonPath("$[1].status").value("NOT_STARTED"));
+        mvc.perform(get("/api/learners/8/courses/2/progress")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/learners/7/courses/3/progress")).andExpect(status().isNotFound());
+        verify(progress).findByLearnerIdAndCourseId(7L, 2L);
+        verifyNoMoreInteractions(progress);
+    }
+
+    private void allowProgress() {
+        when(courses.findForShareById(2L)).thenReturn(Optional.of(new Course()));
+        when(materials.findForProgressById(11L)).thenReturn(Optional.of(material(11L)));
+    }
+
+    @Test
+    void createsOnceAndUpdatesTheSameRecordThroughEveryState() throws Exception {
+        allowProgress();
+        when(progress.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        var capture = org.mockito.ArgumentCaptor.forClass(Progress.class);
+        mvc.perform(put(TRACK + "/11").contentType("application/json").content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.learnerId").value(7)).andExpect(jsonPath("$.courseId").value(2))
+                .andExpect(jsonPath("$.materialId").value(11));
+        verify(progress).saveAndFlush(capture.capture());
+        var original = capture.getValue();
+        when(progress.findByLearnerIdAndMaterialId(7L, 11L)).thenReturn(Optional.of(original));
+        for (String state : List.of("COMPLETED", "NOT_STARTED")) {
+            mvc.perform(put(TRACK + "/11").contentType("application/json").content("{\"status\":\"" + state + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(state));
+            assertEquals(state, original.getStatus());
+        }
+        verify(progress, times(3)).saveAndFlush(same(original));
+        verify(learners, times(3)).findForUpdateById(7L);
+        verify(materials, times(3)).findForProgressById(11L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"status\":null}", "{\"status\":\"done\"}", "{\"status\":\"in progress\"}",
+            "{\"status\":1}", "{\"status\":\"\"}"})
+    void rejectsUnknownStatusesBeforeAnyWrite(String body) throws Exception {
+        mvc.perform(put(TRACK + "/11").contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(courses, learners, materials, progress);
+    }
+
+    @Test
+    void rejectsMissingLearnerCourseMaterialAndCrossCourseUpdates() throws Exception {
+        allowProgress();
+        var foreign = material(13L);
+        foreign.setCourseId(3L);
+        when(materials.findForProgressById(13L)).thenReturn(Optional.of(foreign));
+        for (var path : List.of("/api/learners/8/courses/2/progress/11", "/api/learners/7/courses/9/progress/11",
+                TRACK + "/12", TRACK + "/13")) {
+            mvc.perform(put(path).contentType("application/json").content("{\"status\":\"COMPLETED\"}"))
+                    .andExpect(status().isNotFound());
+        }
+        verifyNoInteractions(progress);
+        var inconsistent = saved(3L);
+        when(progress.findByLearnerIdAndMaterialId(7L, 11L)).thenReturn(Optional.of(inconsistent));
+        mvc.perform(put(TRACK + "/11").contentType("application/json").content("{\"status\":\"NOT_STARTED\"}"))
+                .andExpect(status().isBadRequest());
+        assertEquals("COMPLETED", inconsistent.getStatus());
+        verify(progress, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void progressAllowsOnlyConfiguredOriginsWithoutChatCredentials() throws Exception {
+        mvc.perform(options(TRACK + "/11").header("Origin", "http://localhost:5173")
+                        .header("Access-Control-Request-Method", "PUT")
+                        .header("Access-Control-Request-Headers", "Content-Type"))
+                .andExpect(status().isOk()).andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+        mvc.perform(put(TRACK + "/11").header("Origin", "https://untrusted.invalid")
+                        .contentType("application/json").content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(progress);
     }
 
     @Test

@@ -41,6 +41,8 @@ public class FrontendOrigins implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "PUT", "DELETE").allowedHeaders("Content-Type", "X-Admin-Key");
         registry.addMapping("/api/courses/**").allowedOrigins(origins).allowedMethods("GET");
         registry.addMapping("/api/learners").allowedOrigins(origins).allowedMethods("GET");
+        registry.addMapping("/api/learners/*/courses/*/progress/**").allowedOrigins(origins)
+                .allowedMethods("GET", "PUT").allowedHeaders("Content-Type");
         registry.addMapping("/api/health").allowedOrigins(origins).allowedMethods("GET");
     }
 }
