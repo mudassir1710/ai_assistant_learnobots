@@ -9,6 +9,7 @@ import com.learnobots.backend.controller.HealthController;
 import com.learnobots.backend.entity.ChatMessage;
 import com.learnobots.backend.entity.ChatSession;
 import com.learnobots.backend.entity.Course;
+import com.learnobots.backend.entity.Learner;
 import com.learnobots.backend.repository.*;
 import com.learnobots.backend.security.ChatOwnership;
 import com.learnobots.backend.service.*;
@@ -91,8 +92,10 @@ class OfflineChatServer {
 
         @Bean LearnerRepository learners() {
             var learners = mock(LearnerRepository.class);
-            when(learners.existsById(9L)).thenReturn(true);
-            when(learners.findForShareById(9L)).thenReturn(Optional.of(new com.learnobots.backend.entity.Learner()));
+            for (long id : List.of(9L, 10L)) {
+                when(learners.existsById(id)).thenReturn(true);
+                when(learners.findForShareById(id)).thenReturn(Optional.of(new Learner()));
+            }
             return learners;
         }
 

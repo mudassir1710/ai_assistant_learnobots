@@ -138,6 +138,30 @@ class ChatOwnershipTest {
     }
 
     @Test
+    void switchingLearnersOnOneBrowserKeepsSessionsAndMessagesSeparate() throws Exception {
+        Browser first = start(9L);
+        var response = mvc.perform(chat(null, 10L).cookie(first.cookie()))
+                .andExpect(status().isOk()).andExpect(header().doesNotExist("Set-Cookie"))
+                .andReturn().getResponse();
+        long second = JSON.readTree(response.getContentAsString()).get("sessionId").asLong();
+        mvc.perform(get(SESSIONS).cookie(first.cookie()).param("learnerId", "9"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(first.id()));
+        mvc.perform(get(SESSIONS).cookie(first.cookie()).param("learnerId", "10"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(second));
+        clearCalls();
+        denied(mvc.perform(chat(first.id(), 10L).cookie(first.cookie())));
+        denied(mvc.perform(chat(second, 9L).cookie(first.cookie())));
+        denied(mvc.perform(get(history(second)).param("learnerId", "9").cookie(first.cookie())));
+        assertNoChatWork();
+        mvc.perform(chat(first.id(), 9L).cookie(first.cookie())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("Offline answer. Prior messages: 2"));
+        mvc.perform(get(history(second)).param("learnerId", "10").cookie(first.cookie()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
     void secondValidBrowserCannotContinueAnonymousOrLinkedChat() throws Exception {
         Browser a = start(null);
         Browser b = start(9L);
