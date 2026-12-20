@@ -1,5 +1,5 @@
 ﻿import type {
-  ChatReply, ChatSession, Course, HistoryMessage, Learner, LearnerOption,
+  ChatReply, ChatSession, Course, HistoryMessage, Learner, LearnerDashboard, LearnerOption,
   Material, MaterialProgress, ProgressStatus,
 } from './types'
 
@@ -315,3 +315,11 @@ export const getChatMessages = (learnerId: number, sessionId: number) =>
   request<HistoryMessage[]>(`/api/chat/sessions/${sessionId}/messages?learnerId=${learnerId}`, {
     credentials: 'include',
   })
+
+export async function getDashboard(learnerId: number) {
+  const dashboard = await request<LearnerDashboard>(`/api/learners/${learnerId}/dashboard`)
+  if (dashboard.learnerId !== learnerId) {
+    throw new ApiError('The dashboard did not match the selected learner. Please retry.', 0)
+  }
+  return dashboard
+}

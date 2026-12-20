@@ -80,3 +80,26 @@ export interface HistoryMessage {
   grounded: boolean
   createdAt: string
 }
+
+export interface ProgressCounts {
+  totalMaterials: number
+  completed: number
+  inProgress: number
+  notStarted: number
+  completionPercent: number | null
+}
+
+export interface Recommendation {
+  materialId: number
+  materialTitle: string
+  courseId: number
+  courseTitle: string
+}
+
+export interface LearnerDashboard {
+  learnerId: number
+  availableCourses: number
+  overall: ProgressCounts
+  courses: { courseId: number; courseTitle: string; progress: ProgressCounts }[]
+  recommendations: Recommendation[]
+}

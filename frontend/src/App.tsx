@@ -1,6 +1,6 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import AdminView from './components/AdminView'
-import ChatView from './components/ChatView'
+import ChatView, { type ChatNavigation } from './components/ChatView'
 import DashboardView from './components/DashboardView'
 import { getHealth } from './api'
 import { loadConversations } from './storage'
@@ -26,19 +26,29 @@ interface StudyProps {
 
 // App keys this subtree by learner. A switch drops drafts, open messages and outstanding view state together.
 function StudyViews({ tab, onLearn, learner, onSelect, courseId, setCourseId }: StudyProps) {
+  const chat = useRef<ChatNavigation>(null)
+  // A learner can visit the dashboard before a progress write has returned.
+  const [pendingWrites, setPendingWrites] = useState(0)
   const [conversations, setConversations] = useState<Conversation[]>(
     () => learner === null ? loadConversations() : []
   )
   return (
     <>
       <div className="view" hidden={tab !== 'learn'}>
-        <ChatView isActive={tab === 'learn'} learner={learner} onSelectLearner={onSelect}
+        <ChatView ref={chat} onSavingChange={(saving) => setPendingWrites((n) => n + (saving ? 1 : -1))}
+          isActive={tab === 'learn'} learner={learner} onSelectLearner={onSelect}
           courseId={courseId} setCourseId={setCourseId}
           conversations={conversations} setConversations={setConversations} />
       </div>
       <div className="view" hidden={tab !== 'dashboard'}>
         {tab === 'dashboard' && (
-          <DashboardView onLearn={onLearn} learner={learner} conversations={conversations} />
+          pendingWrites > 0 ? <p className="admin muted" role="status">Saving progress…</p> : (
+            <DashboardView onLearn={onLearn} learner={learner} conversations={conversations}
+              onRecommend={(item) => {
+                chat.current?.openMaterial(item)
+                onLearn()
+              }} />
+          )
         )}
       </div>
     </>

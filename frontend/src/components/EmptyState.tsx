@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getCourseMaterials, getProgress, updateProgress } from '../api'
 import { Icon } from './Icons'
 import type { Course, Material, MaterialProgress, ProgressStatus } from '../types'
@@ -7,6 +7,8 @@ import { formatSize, messageOf } from '../lib/format'
 interface Props {
   course: Course
   learnerId: number | null
+  targetId: number | null
+  onSavingChange: (saving: boolean) => void
   onAsk: (question: string) => void
 }
 
@@ -39,7 +41,8 @@ function savedAt(progress?: MaterialProgress) {
   return `Saved ${new Date(progress.updatedAt).toLocaleString()}`
 }
 
-export function EmptyState({ course, learnerId, onAsk }: Props) {
+export function EmptyState({ course, learnerId, targetId, onSavingChange, onAsk }: Props) {
+  const target = useRef<HTMLLIElement>(null)
   const [progress, setProgress] = useState<Map<number, MaterialProgress> | null>(null)
   const [progressError, setProgressError] = useState('')
   const [saving, setSaving] = useState<number | null>(null)
@@ -76,8 +79,15 @@ export function EmptyState({ course, learnerId, onAsk }: Props) {
     return () => { cancelled = true }
   }, [learnerId, course.id, attempt])
 
+  useEffect(() => {
+    if (targetId === null || !materials) return
+    target.current?.focus({ preventScroll: true })
+    target.current?.scrollIntoView({ block: 'center' })
+  }, [targetId, materials])
+
   async function changeStatus(materialId: number, status: ProgressStatus) {
     if (learnerId === null || !progress || saving !== null) return
+    onSavingChange(true)
     setSaving(materialId)
     setProgressError('')
     try {
@@ -89,6 +99,7 @@ export function EmptyState({ course, learnerId, onAsk }: Props) {
     } catch (e) {
       setProgressError(messageOf(e))
     } finally {
+      onSavingChange(false)
       setSaving(null)
     }
   }
@@ -130,6 +141,12 @@ export function EmptyState({ course, learnerId, onAsk }: Props) {
           </div>
         )}
 
+        {targetId !== null && materials && !materials.some((m) => m.id === targetId) && (
+          <p className="notice notice--error" role="alert">
+            That material is no longer available. Return to the dashboard for updated recommendations.
+          </p>
+        )}
+
         {materials && materialCount === 0 && (
           <p className="muted">
             No course materials are available yet.
@@ -165,7 +182,9 @@ export function EmptyState({ course, learnerId, onAsk }: Props) {
 
             <ul className="material-list">
               {materials.map((material) => (
-                <li key={material.id} className="material">
+                <li key={material.id} className="material" data-recommended={material.id === targetId}
+                  ref={material.id === targetId ? target : undefined}
+                  tabIndex={material.id === targetId ? -1 : undefined}>
                   <Icon name="file" size={18} />
 
                   <div className="material__details">

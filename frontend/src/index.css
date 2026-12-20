@@ -1245,6 +1245,57 @@ ul {
     opacity: 1;
   }
 }
+/* Saved progress and study recommendations */
+.dashboard {
+  overflow-wrap: anywhere;
+}
+
+.dashboard__activity {
+  margin-top: 24px;
+  font-size: 17px;
+}
+
+.progress-row + .progress-row {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.progress-row__title,
+.btn.recommendation {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--accent);
+}
+
+.progress-row progress {
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin: 5px 0;
+  accent-color: var(--verified-fg);
+}
+
+.recommendation {
+  width: 100%;
+  text-align: left;
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--bg);
+}
+
+.recommendation strong {
+  display: block;
+  margin-top: 4px;
+}
+
+.recommendation:hover,
+.material[data-recommended='true'] {
+  border-color: var(--accent-border);
+  background: var(--accent-weak);
+}
+
 /* Synthetic learner profiles and course progress */
 .learner-tabs {
   margin-bottom: 18px;

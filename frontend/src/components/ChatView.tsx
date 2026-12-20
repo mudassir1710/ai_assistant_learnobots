@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Dispatch, type Ref, type SetStateAction } from 'react'
 import { Composer } from './Composer'
 import { EmptyState } from './EmptyState'
 import { Icon } from './Icons'
@@ -9,14 +9,20 @@ import { ApiError, getChatMessages, getChatSessions, getCourses, sendChat } from
 import { mergeSessions, restoreMessages } from '../lib/history'
 import { messageOf, uid } from '../lib/format'
 import { saveConversations } from '../storage'
-import type { ChatMsg, Conversation, Course, LearnerOption } from '../types'
+import type { ChatMsg, Conversation, Course, LearnerOption, Recommendation } from '../types'
 
 // Capture identity and time once per message, before React can replay a state updater.
 function createMessage(fields: Omit<ChatMsg, 'id'>) {
   return { message: { id: uid(), ...fields }, timestamp: Date.now() }
 }
 
+export interface ChatNavigation {
+  openMaterial: (item: Recommendation) => void
+}
+
 interface Props {
+  ref: Ref<ChatNavigation>
+  onSavingChange: (saving: boolean) => void
   isActive: boolean
   courseId: number | null
   setCourseId: Dispatch<SetStateAction<number | null>>
@@ -27,6 +33,7 @@ interface Props {
 }
 
 export default function ChatView({
+  ref, onSavingChange,
   isActive, courseId, setCourseId, learner, onSelectLearner, conversations, setConversations,
 }: Props) {
   const learnerId = learner?.id ?? null
@@ -39,12 +46,21 @@ export default function ChatView({
   const [coursesLoading, setCoursesLoading] = useState(true)
   const [coursesError, setCoursesError] = useState<string | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [target, setTarget] = useState<Recommendation | null>(null)
   const [sending, setSending] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sourcesOpen, setSourcesOpen] = useState(() => window.innerWidth >= 1100)
   const [panelMsgId, setPanelMsgId] = useState<string | null>(null)
   const [highlightKey, setHighlightKey] = useState<string | null>(null)
   const threadRef = useRef<HTMLDivElement>(null)
+
+  useImperativeHandle(ref, () => ({
+    openMaterial(item) {
+      selectCourse(item.courseId)
+      setTarget(item)
+      if (window.innerWidth < 1100) setSourcesOpen(false)
+    },
+  }))
 
   useEffect(() => {
     if (!isActive) return
@@ -149,6 +165,7 @@ export default function ChatView({
   }, [messages.length, sending])
 
   function resetPanel() {
+    setTarget(null)
     setMessageError('')
     setPanelMsgId(null)
     setHighlightKey(null)
@@ -193,6 +210,7 @@ export default function ChatView({
 
     const clean = text.trim()
     if (!clean) return
+    setTarget(null)
 
     const { message: userMsg, timestamp: sentAt } = createMessage({
       role: 'user',
@@ -358,6 +376,11 @@ export default function ChatView({
 
         <div className="thread" ref={threadRef}>
           <div className="thread__inner">
+            {target && courseId !== target.courseId && (
+              <p className="notice notice--error" role="alert">
+                The recommended course is no longer available. Return to the dashboard for updated recommendations.
+              </p>
+            )}
             {!course && !coursesLoading && !coursesError && (
               <p className="muted">
                 Select a course to begin.
@@ -380,6 +403,8 @@ export default function ChatView({
             {isActive && course && unopened === null && messages.length === 0 && (
               <EmptyState
                 key={course.id}
+                targetId={target?.courseId === course.id ? target.materialId : null}
+                onSavingChange={onSavingChange}
                 learnerId={learnerId}
                 course={course}
                 onAsk={handleSend}
