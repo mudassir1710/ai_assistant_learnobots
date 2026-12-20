@@ -38,8 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CourseAuthorizationTest {
     @TestConfiguration
     @EnableWebMvc
-    @Import({FrontendOrigins.class, ApiExceptionHandler.class, WebConfig.class, AdminKeyInterceptor.class, CourseController.class,
-            AdminCourseController.class, CourseAdminService.class})
+    @Import({FrontendOrigins.class, ApiExceptionHandler.class, WebConfig.class, AdminKeyInterceptor.class,
+            CourseController.class, AdminCourseController.class, CourseAdminService.class})
     static class MvcConfig {}
 
     private static final String ADMIN = "/api/admin/courses";
@@ -102,6 +102,24 @@ class CourseAuthorizationTest {
         verifyNoInteractions(courses, materials, chunks, progress, sessions, messages, sources);
         assertEquals("Original", stored.getTitle());
         assertEquals("Initial", stored.getDescription());
+    }
+
+    @Test
+    void trustedAdminPreflightAllowsTheKeyHeaderButTheActualRequestStillRequiresIt() throws Exception {
+        String origin = "http://localhost:5173";
+        mvc.perform(options(ADMIN + "/1").header("Origin", origin)
+                        .header("Access-Control-Request-Method", "PUT")
+                        .header("Access-Control-Request-Headers", "X-Admin-Key, Content-Type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+        mvc.perform(put(ADMIN + "/1").header("Origin", origin).contentType("application/json").content(INPUT))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Admin key is missing or wrong."));
+        mvc.perform(get(ADMIN).header(HEADER, KEY).header("Origin", "https://example.invalid"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+        assertUntouched();
     }
 
     @Test

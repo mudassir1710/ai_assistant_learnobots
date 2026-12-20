@@ -20,6 +20,9 @@ import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -64,10 +67,18 @@ class OfflineChatServer {
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
-    @Import({FrontendOrigins.class, ApiExceptionHandler.class, ChatController.class, ChatOwnership.class, ChatService.class, ChatTurnPersistence.class,
-            HealthController.class,
-            CourseController.class, CourseMaterialController.class})
+    @EnableTransactionManagement
+    @Import({FrontendOrigins.class, ApiExceptionHandler.class, ChatController.class, ChatOwnership.class,
+            ChatService.class, ChatTurnPersistence.class, HealthController.class, CourseController.class,
+            CourseMaterialController.class})
     static class Config {
+        // Exercises Spring transaction interception only. MySQL rollback is tested separately.
+        @Bean PlatformTransactionManager transactionManager() {
+            var manager = mock(PlatformTransactionManager.class);
+            when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+            return manager;
+        }
+
         @Bean CourseRepository courses() {
             var courses = mock(CourseRepository.class);
             var course = new Course("Offline course", "Synthetic data only");

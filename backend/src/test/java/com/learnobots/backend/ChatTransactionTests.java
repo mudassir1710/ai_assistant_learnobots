@@ -32,7 +32,7 @@ class ChatTransactionTests {
     @Autowired ChatMessageRepository messages;
     @Autowired MessageSourceRepository sources;
     @MockitoBean GroqService groq;
-    @MockitoBean CourseRetriever retriever;
+    @MockitoBean HybridCourseRetriever retriever;
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

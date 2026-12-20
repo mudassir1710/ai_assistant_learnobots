@@ -183,6 +183,21 @@ class ChatServiceTest {
     }
 
     @Test
+    void missingCourseOrLearnerAfterGenerationPreventsNewSession() {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(learners.existsById(9L)).thenReturn(true, false);
+        when(groq.generateAnswer(isNull(), anyList(), eq("Hi"))).thenReturn("Answer");
+        assertThrows(NoSuchElementException.class,
+                () -> service.chat(new ChatRequest(1L, "Hi", null, 9L), owner));
+
+        when(courses.findForChatById(1L)).thenReturn(Optional.empty());
+        assertThrows(NoSuchElementException.class,
+                () -> service.chat(new ChatRequest(1L, "Hi", null, null), owner));
+        verify(groq, times(2)).generateAnswer(isNull(), anyList(), eq("Hi"));
+        verifyNoInteractions(sessions, messages, sources);
+    }
+
+    @Test
     void changedOwnerDuringGenerationPreventsContinuation() {
         existingSession(null);
         when(courses.existsById(1L)).thenReturn(true);

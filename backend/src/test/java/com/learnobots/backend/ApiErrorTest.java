@@ -11,12 +11,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockCookie;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
@@ -28,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiErrorTest {
     private static final String ORIGIN = "https://learn.example";
     @Autowired GroqService groq;
+    @Autowired PlatformTransactionManager transactions;
     @Autowired ChatMessageRepository messages;
     private MockMvc mvc;
 
@@ -86,12 +90,33 @@ class ApiErrorTest {
         mvc.perform(get("/api/courses")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(1));
     }
 
-    @Test
-    void persistenceFailureIsSanitizedAndDoesNotInstallACookie() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void springRequestsRollbackForNewAndExistingTurnsAfterGeneration(boolean existing) throws Exception {
+        String question = existing ? "continuation" : "new";
+        var request = chat(question);
+        if (existing) {
+            var first = mvc.perform(chat("first")).andExpect(status().isOk()).andReturn().getResponse();
+            long id = JsonMapper.builder().build()
+                    .readTree(first.getContentAsString()).get("sessionId").asLong();
+            request.cookie(MockCookie.parse(first.getHeader("Set-Cookie"))).content("""
+                    {"courseId":1,"message":"continuation","sessionId":%d}
+                    """.formatted(id));
+        }
+        String answer = "failed reply to " + question;
+        doReturn(answer).when(groq).generateAnswer(isNull(), anyList(), eq(question));
         doThrow(new DataIntegrityViolationException("private")).when(messages)
-                .save(argThat(message -> "save".equals(message.getContent())));
-        mvc.perform(chat("save")).andExpect(status().isInternalServerError())
+                .save(argThat(message -> answer.equals(message.getContent())));
+        clearInvocations(transactions, groq, messages);
+        mvc.perform(request).andExpect(status().isInternalServerError())
                 .andExpect(header().doesNotExist("Set-Cookie"))
                 .andExpect(jsonPath("$.error").value("The server could not complete the request."));
+        var order = inOrder(groq, transactions, messages);
+        order.verify(groq).generateAnswer(isNull(), anyList(), eq(question));
+        order.verify(transactions).getTransaction(any());
+        order.verify(messages).save(argThat(m -> question.equals(m.getContent())));
+        order.verify(messages).save(argThat(m -> answer.equals(m.getContent())));
+        order.verify(transactions).rollback(any());
+        verify(transactions, never()).commit(any());
     }
 }

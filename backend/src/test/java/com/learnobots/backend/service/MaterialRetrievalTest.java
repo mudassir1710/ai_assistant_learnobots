@@ -1,0 +1,118 @@
+package com.learnobots.backend.service;
+
+import com.learnobots.backend.entity.Material;
+import com.learnobots.backend.entity.MaterialChunk;
+import com.learnobots.backend.rag.HashingEmbedder;
+import com.learnobots.backend.rag.HybridRanker;
+import com.learnobots.backend.rag.TextChunker;
+import com.learnobots.backend.rag.VectorCodec;
+import com.learnobots.backend.repository.*;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class MaterialRetrievalTest {
+    private final CourseRepository courses = mock(CourseRepository.class);
+    private final MaterialRepository materials = mock(MaterialRepository.class);
+    private final MaterialChunkRepository chunks = mock(MaterialChunkRepository.class);
+    private final HashingEmbedder embedder = new HashingEmbedder(512);
+    private MaterialService service;
+
+    @BeforeEach
+    void setup(@TempDir Path dir) {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(courses.existsById(2L)).thenReturn(true);
+        service = new MaterialService(courses, materials, chunks, mock(ProgressRepository.class),
+                mock(MessageSourceRepository.class), new TextChunker(900, 150), embedder, dir.toString());
+    }
+
+    @Test
+    void pdfAndTxtIndexAndRetrieveTheRightCourseAndPage() throws IOException {
+        List<MaterialChunk> stored = new ArrayList<>();
+        when(materials.save(any())).thenAnswer(call -> {
+            Material m = call.getArgument(0);
+            ReflectionTestUtils.setField(m, "id", 10L + m.getCourseId());
+            when(materials.findAllById(List.of(m.getId()))).thenReturn(List.of(m));
+            return m;
+        });
+        when(chunks.saveAll(anyList())).thenAnswer(call -> {
+            List<MaterialChunk> rows = call.getArgument(0);
+            stored.addAll(rows);
+            return rows;
+        });
+        when(chunks.findByCourseId(anyLong())).thenAnswer(call -> stored.stream()
+                .filter(c -> c.getCourseId().equals(call.getArgument(0))).toList());
+
+        var pdf = service.upload(1L, "Python", new MockMultipartFile("file", "loops.pdf",
+                "application/pdf", pdf("Variables store values", "Python loops repeat instructions")));
+        var txt = service.upload(2L, null, new MockMultipartFile("file", "Java.txt", "text/plain",
+                "Java loops repeat statements".getBytes(StandardCharsets.UTF_8)));
+        assertEquals(2, pdf.pageCount());
+        assertEquals(1, txt.pageCount());
+        assertEquals(3, stored.size());
+        for (MaterialChunk chunk : stored) {
+            assertEquals(HashingEmbedder.VERSION, chunk.getEmbeddingVersion());
+            assertArrayEquals(embedder.embed(chunk.getText()), VectorCodec.decode(chunk.getEmbedding()));
+        }
+
+        var retriever = new HybridCourseRetriever(chunks, materials,
+                new HybridRanker(embedder, HybridRanker.Config.defaults()));
+        var hits = retriever.retrieveDetailed(1L, "loops repeat");
+        assertEquals(1, hits.size());
+        var hit = hits.getFirst();
+        assertTrue(hit.bm25() > 0 && hit.cosine() > 0);
+        assertEquals(pdf.id(), hit.passage().resourceId());
+        assertEquals("Python", hit.passage().title());
+        assertEquals(2, hit.passage().page());
+        assertTrue(hit.passage().text().contains("Python loops"));
+        var other = retriever.retrieve(2L, "loops repeat");
+        assertEquals(List.of(new RetrievedPassage(txt.id(), "Java.txt", 1, "Java loops repeat statements")), other);
+        assertTrue(retriever.retrieve(3L, "loops repeat").isEmpty());
+    }
+
+    @Test
+    void rejectsUnreadableUploadsBeforeIndexing() throws IOException {
+        for (var file : List.of(new MockMultipartFile("file", "invalid.pdf", "application/pdf", new byte[]{1}),
+                new MockMultipartFile("file", "empty.pdf", "application/pdf", pdf(" ")),
+                new MockMultipartFile("file", "blank.txt", "text/plain", new byte[]{32}))) {
+            assertThrows(RequestValidationException.class, () -> service.upload(1L, "Notes", file));
+        }
+        verifyNoInteractions(materials, chunks);
+    }
+
+    private static byte[] pdf(String... pages) throws IOException {
+        try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
+            var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for (String text : pages) {
+                PDPage page = new PDPage();
+                document.addPage(page);
+                try (var stream = new PDPageContentStream(document, page)) {
+                    stream.beginText();
+                    stream.setFont(font, 12);
+                    stream.newLineAtOffset(40, 700);
+                    stream.showText(text);
+                    stream.endText();
+                }
+            }
+            document.save(output);
+            return output.toByteArray();
+        }
+    }
+}
