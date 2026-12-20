@@ -2,19 +2,16 @@ package com.learnobots.backend.controller;
 
 import com.learnobots.backend.repository.CourseRepository;
 import com.learnobots.backend.service.HybridCourseRetriever;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import com.learnobots.backend.service.RequestValidationException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 
 /**
  * Admin-only tool to see what the retriever finds for a question, and why.
  * Useful for checking that uploaded material can be found before students ask.
  */
-@CrossOrigin(origins = "http://localhost:5173")
 @RestController
 @RequestMapping("/api/admin/rag")
 public class RagAdminController {
@@ -37,7 +34,7 @@ public class RagAdminController {
     public List<SearchHit> search(@RequestParam("courseId") Long courseId,
                                   @RequestParam("q") String question) {
         if (question == null || question.isBlank()) {
-            throw new IllegalArgumentException("The question must not be empty.");
+            throw new RequestValidationException("The question must not be empty.");
         }
         if (!courseRepository.existsById(courseId)) {
             throw new NoSuchElementException("Course not found.");
@@ -60,15 +57,5 @@ public class RagAdminController {
 
     private static String preview(String text) {
         return text.length() <= PREVIEW_CHARS ? text : text.substring(0, PREVIEW_CHARS) + "...";
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
-    }
-
-    @ExceptionHandler(NoSuchElementException.class)
-    public ResponseEntity<Map<String, String>> notFound(NoSuchElementException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
     }
 }

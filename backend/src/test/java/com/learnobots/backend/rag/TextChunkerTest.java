@@ -79,6 +79,14 @@ class TextChunkerTest {
     }
 
     @Test
+    void longUnbrokenInputKeepsUnicodePairsTogether() {
+        String text = "a".repeat(99) + "\uD83D\uDE00" + "x".repeat(100_000);
+        var chunks = new TextChunker(100, 0).split(text);
+        assertEquals(text, String.join("", chunks));
+        assertTrue(chunks.stream().noneMatch(s -> Character.isHighSurrogate(s.charAt(s.length() - 1))));
+    }
+
+    @Test
     void badSettingsAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> new TextChunker(50, 0));
         assertThrows(IllegalArgumentException.class, () -> new TextChunker(200, -1));

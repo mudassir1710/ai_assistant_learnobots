@@ -7,28 +7,20 @@ import com.learnobots.backend.rag.HashingEmbedder;
 import com.learnobots.backend.rag.TextChunker;
 import com.learnobots.backend.rag.VectorCodec;
 import com.learnobots.backend.repository.*;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
-import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.UUID;
 
 @Service
 public class MaterialService {
-
-    private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
-    private static final int MAX_TEXT_CHARS = 1_000_000;
+    private static final Logger log = LoggerFactory.getLogger(MaterialService.class);
 
     private final CourseRepository courseRepository;
     private final MaterialRepository materialRepository;
@@ -37,7 +29,7 @@ public class MaterialService {
     private final MessageSourceRepository sourceRepository;
     private final TextChunker chunker;
     private final HashingEmbedder embedder;
-    private final String storageDir;
+    private final MaterialFiles files;
 
     public MaterialService(CourseRepository courseRepository,
                            MaterialRepository materialRepository,
@@ -46,7 +38,7 @@ public class MaterialService {
                            MessageSourceRepository sourceRepository,
                            TextChunker chunker,
                            HashingEmbedder embedder,
-                           @Value("${materials.storage.dir:uploads}") String storageDir) {
+                           MaterialFiles files) {
         this.courseRepository = courseRepository;
         this.materialRepository = materialRepository;
         this.chunkRepository = chunkRepository;
@@ -54,7 +46,7 @@ public class MaterialService {
         this.sourceRepository = sourceRepository;
         this.chunker = chunker;
         this.embedder = embedder;
-        this.storageDir = storageDir;
+        this.files = files;
     }
 
     @Transactional
@@ -62,65 +54,32 @@ public class MaterialService {
         if (!courseRepository.existsById(courseId)) {
             throw new NoSuchElementException("Course not found.");
         }
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("The file is empty.");
-        }
-        if (file.getSize() > MAX_FILE_BYTES) {
-            throw new IllegalArgumentException("The file is too large (maximum 10 MB).");
-        }
-
-        String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
-        String lower = original.toLowerCase();
-        String type;
-        if (lower.endsWith(".pdf")) {
-            type = "pdf";
-        } else if (lower.endsWith(".txt")) {
-            type = "txt";
-        } else {
-            throw new IllegalArgumentException("Only PDF and TXT files are allowed.");
-        }
-
-        byte[] bytes;
+        MaterialUpload upload = MaterialUpload.read(title, file);
+        // A course may be deleted while parsing. Lock it only for the write phase.
+        courseRepository.findForShareById(courseId)
+                .orElseThrow(() -> new NoSuchElementException("Course not found."));
+        Path stored = files.store(upload);
+        Material m = new Material();
+        m.setCourseId(courseId);
+        m.setTitle(upload.title());
+        m.setFileType(upload.type());
+        m.setFileSize((long) upload.bytes().length);
+        m.setFileReference(stored.toString());
+        m.setPageCount(upload.pages().size());
+        m = materialRepository.save(m);
+        // UC-6: a local processing failure can keep a valid document. Never commit a partial index.
+        List<MaterialChunk> chunks;
         try {
-            bytes = file.getBytes();
-        } catch (IOException e) {
-            throw new IllegalArgumentException("The uploaded file could not be read.");
-        }
-
-        // A TXT file has no pages, so all its text counts as page 1.
-        List<String> pages = type.equals("pdf")
-                ? extractPdf(bytes)
-                : List.of(new String(bytes, StandardCharsets.UTF_8));
-
-        int totalChars = pages.stream().mapToInt(String::length).sum();
-        if (totalChars > MAX_TEXT_CHARS) {
-            throw new IllegalArgumentException("The text in the file is too long (maximum 1,000,000 characters).");
-        }
-        if (pages.stream().allMatch(String::isBlank)) {
-            throw new IllegalArgumentException("The file has no readable text.");
-        }
-
-        String finalTitle = (title == null || title.isBlank()) ? original : title.trim();
-        if (finalTitle.isBlank() || finalTitle.length() > 255) {
-            throw new IllegalArgumentException("Title must be between 1 and 255 characters.");
-        }
-
-        Path stored = store(bytes, type);
-        try {
-            Material m = new Material();
-            m.setCourseId(courseId);
-            m.setTitle(finalTitle);
-            m.setFileType(type);
-            m.setFileSize(file.getSize());
-            m.setFileReference(stored.toString());
-            m.setPageCount(pages.size());
-            m = materialRepository.save(m);
-            saveChunks(m, pages);
+            chunks = prepareChunks(m, upload.pages());
+            if (chunks.isEmpty()) throw new IllegalStateException("No searchable chunks.");
+        } catch (RuntimeException failure) {
+            m.setIndexingFailed(true);
+            log.warn("Material {} could not be indexed ({})", m.getId(), failure.getClass().getSimpleName());
             return MaterialView.from(m);
-        } catch (RuntimeException e) {
-            deleteFile(stored.toString());
-            throw e;
         }
+        // Database failures must still roll back the row, chunks and stored file.
+        chunkRepository.saveAll(chunks);
+        return MaterialView.from(m);
     }
 
     public List<MaterialView> list(Long courseId) {
@@ -135,24 +94,27 @@ public class MaterialService {
         return MaterialView.from(find(id));
     }
 
+    @Transactional
     public MaterialView rename(Long id, String title) {
-        if (title == null || title.isBlank() || title.trim().length() > 255) {
-            throw new IllegalArgumentException("Title must be between 1 and 255 characters.");
+        if (title == null || title.isBlank() || title.strip().length() > 255) {
+            throw new RequestValidationException("Title must be between 1 and 255 characters.");
         }
-        Material m = find(id);
-        m.setTitle(title.trim());
+        Material m = materialRepository.findForUpdateById(id)
+                .orElseThrow(() -> new NoSuchElementException("Material not found."));
+        m.setTitle(title.strip());
         return MaterialView.from(materialRepository.save(m));
     }
 
     // FR-38: remove the file, its chunks, its progress records and the sources pointing to it.
     @Transactional
     public void delete(Long id) {
-        Material m = find(id);
+        Material m = materialRepository.findForUpdateById(id)
+                .orElseThrow(() -> new NoSuchElementException("Material not found."));
+        files.stageDeletion(m);
         sourceRepository.deleteAll(sourceRepository.findByMaterialId(id));
         progressRepository.deleteAll(progressRepository.findByMaterialId(id));
         chunkRepository.deleteByMaterialId(id);
         materialRepository.delete(m);
-        deleteFile(m.getFileReference());
     }
 
     private Material find(Long id) {
@@ -160,29 +122,9 @@ public class MaterialService {
                 .orElseThrow(() -> new NoSuchElementException("Material not found."));
     }
 
-    private List<String> extractPdf(byte[] bytes) {
-        boolean looksLikePdf = bytes.length > 4
-                && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F';
-        if (!looksLikePdf) {
-            throw new IllegalArgumentException("The file is not a valid PDF.");
-        }
-        try (PDDocument doc = Loader.loadPDF(bytes)) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            List<String> pages = new ArrayList<>();
-            for (int p = 1; p <= doc.getNumberOfPages(); p++) {
-                stripper.setStartPage(p);
-                stripper.setEndPage(p);
-                pages.add(stripper.getText(doc));
-            }
-            return pages;
-        } catch (IOException e) {
-            throw new IllegalArgumentException("The PDF could not be read. It may be damaged or password protected.");
-        }
-    }
-
     // Each page is cut into overlapping, sentence-aware chunks. Every chunk is embedded once,
     // here, so a question only has to embed itself.
-    private void saveChunks(Material m, List<String> pages) {
+    private List<MaterialChunk> prepareChunks(Material m, List<String> pages) {
         List<MaterialChunk> chunks = new ArrayList<>();
         for (int i = 0; i < pages.size(); i++) {
             for (String piece : chunker.split(pages.get(i))) {
@@ -196,29 +138,6 @@ public class MaterialService {
                 chunks.add(c);
             }
         }
-        chunkRepository.saveAll(chunks);
-    }
-
-    // The stored name is random, so the uploaded file name can never break out of the folder.
-    private Path store(byte[] bytes, String type) {
-        try {
-            Path dir = Path.of(storageDir).toAbsolutePath();
-            Files.createDirectories(dir);
-            Path target = dir.resolve(UUID.randomUUID() + "." + type);
-            Files.write(target, bytes);
-            return target;
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not store the file.", e);
-        }
-    }
-
-    private void deleteFile(String reference) {
-        try {
-            if (reference != null) {
-                Files.deleteIfExists(Path.of(reference));
-            }
-        } catch (IOException ignored) {
-            // The database rows are already gone; a leftover file is harmless.
-        }
+        return chunks;
     }
 }

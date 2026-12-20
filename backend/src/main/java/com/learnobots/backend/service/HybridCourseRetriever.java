@@ -1,6 +1,5 @@
 package com.learnobots.backend.service;
 
-import com.learnobots.backend.entity.Material;
 import com.learnobots.backend.entity.MaterialChunk;
 import com.learnobots.backend.rag.HashingEmbedder;
 import com.learnobots.backend.rag.HybridRanker;
@@ -12,8 +11,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * Finds the passages of one course that best answer a question.
@@ -49,13 +46,14 @@ public class HybridCourseRetriever implements CourseRetriever {
         if (courseId == null || question == null || question.isBlank()) {
             return List.of();
         }
-        List<MaterialChunk> chunks = chunkRepository.findByCourseId(courseId);
+        List<IndexedPassage> chunks = IndexedPassage.load(courseId, chunkRepository, materialRepository);
         if (chunks.isEmpty()) {
             return List.of();
         }
 
         List<HybridRanker.Candidate> candidates = new ArrayList<>(chunks.size());
-        for (MaterialChunk c : chunks) {
+        for (IndexedPassage indexed : chunks) {
+            MaterialChunk c = indexed.chunk();
             // A vector from an older embedding version is ignored and computed again.
             float[] stored = Integer.valueOf(HashingEmbedder.VERSION).equals(c.getEmbeddingVersion())
                     ? VectorCodec.decode(c.getEmbedding()) : null;
@@ -67,19 +65,9 @@ public class HybridCourseRetriever implements CourseRetriever {
             return List.of();
         }
 
-        Map<Long, String> titles = materialRepository.findAllById(
-                        ranked.stream().map(r -> chunks.get(r.index()).getMaterialId()).distinct().toList())
-                .stream().collect(Collectors.toMap(Material::getId, Material::getTitle));
-
         List<Hit> hits = new ArrayList<>(ranked.size());
         for (HybridRanker.Ranked r : ranked) {
-            MaterialChunk c = chunks.get(r.index());
-            RetrievedPassage passage = new RetrievedPassage(
-                    c.getMaterialId(),
-                    titles.getOrDefault(c.getMaterialId(), "Material"),
-                    c.getPage(),
-                    c.getText());
-            hits.add(new Hit(passage, r.bm25(), r.cosine(), r.score()));
+            hits.add(new Hit(chunks.get(r.index()).passage(), r.bm25(), r.cosine(), r.score()));
         }
         return hits;
     }

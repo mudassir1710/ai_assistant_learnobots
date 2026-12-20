@@ -18,12 +18,13 @@ public class RagSettings {
                        @Value("${rag.top-k:4}") int topK,
                        @Value("${rag.candidate-pool:20}") int candidatePool,
                        @Value("${rag.min-cosine:0.30}") double minCosine,
+                       @Value("${rag.min-bm25:0.0}") double minBm25,
                        @Value("${rag.rrf-k:60}") int rrfK,
                        @Value("${rag.mmr-lambda:0.7}") double mmrLambda) {
         this.chunkSize = chunkSize;
         this.chunkOverlap = chunkOverlap;
         this.dimensions = dimensions;
-        this.rankerConfig = new HybridRanker.Config(topK, candidatePool, minCosine, rrfK, mmrLambda);
+        this.rankerConfig = new HybridRanker.Config(topK, candidatePool, minCosine, rrfK, mmrLambda, minBm25);
     }
 
     public int chunkSize() { return chunkSize; }

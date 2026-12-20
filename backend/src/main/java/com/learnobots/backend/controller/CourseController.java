@@ -10,7 +10,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/courses")
-@CrossOrigin(origins = "http://localhost:5173")
 public class CourseController {
 
     private final CourseRepository courseRepository;
@@ -23,10 +22,4 @@ public class CourseController {
     public List<Course> getAllCourses() {
         return courseRepository.findAll();
     }
-
-@PostMapping
-public Course createCourse(@RequestBody Course course) {
-    return courseRepository.save(course);
-}
-
 }

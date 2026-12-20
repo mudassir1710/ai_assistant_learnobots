@@ -8,15 +8,13 @@ import com.learnobots.backend.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.NoSuchElementException;
 
 @Service
 public class CourseAdminService {
 
+    private final MaterialFiles files;
     private final CourseRepository courseRepository;
     private final MaterialRepository materialRepository;
     private final MaterialChunkRepository chunkRepository;
@@ -31,7 +29,9 @@ public class CourseAdminService {
                               ProgressRepository progressRepository,
                               ChatSessionRepository sessionRepository,
                               ChatMessageRepository messageRepository,
-                              MessageSourceRepository sourceRepository) {
+                              MessageSourceRepository sourceRepository,
+                              MaterialFiles files) {
+        this.files = files;
         this.courseRepository = courseRepository;
         this.materialRepository = materialRepository;
         this.chunkRepository = chunkRepository;
@@ -65,8 +65,13 @@ public class CourseAdminService {
     // FR-36: deleting a course also deletes everything that belongs to it.
     @Transactional
     public void delete(Long id) {
-        if (!courseRepository.existsById(id)) {
+        if (courseRepository.findForDeletionById(id).isEmpty()) {
             throw new NoSuchElementException("Course not found.");
+        }
+        List<Material> materials = materialRepository.findForDeletionByCourseId(id);
+        for (Material material : materials) {
+            files.stageDeletion(material);
+            sourceRepository.deleteAll(sourceRepository.findByMaterialId(material.getId()));
         }
         for (ChatSession s : sessionRepository.findByCourseId(id)) {
             for (ChatMessage m : messageRepository.findBySessionIdOrderByIdAsc(s.getId())) {
@@ -77,27 +82,17 @@ public class CourseAdminService {
         }
         progressRepository.deleteAll(progressRepository.findByCourseId(id));
         chunkRepository.deleteAll(chunkRepository.findByCourseId(id));
-        List<Material> materials = materialRepository.findByCourseId(id);
         materialRepository.deleteAll(materials);
         courseRepository.deleteById(id);
-        for (Material m : materials) {
-            try {
-                if (m.getFileReference() != null) {
-                    Files.deleteIfExists(Path.of(m.getFileReference()));
-                }
-            } catch (IOException ignored) {
-                // The rows are already gone; a leftover file is harmless.
-            }
-        }
     }
 
     private void apply(Course c, String title, String description) {
         if (title == null || title.isBlank()) {
-            throw new IllegalArgumentException("Title must not be empty.");
+            throw new RequestValidationException("Title must not be empty.");
         }
         if (title.trim().length() > 255
                 || (description != null && description.length() > 255)) {
-            throw new IllegalArgumentException("Title and description must be at most 255 characters.");
+            throw new RequestValidationException("Title and description must be at most 255 characters.");
         }
         c.setTitle(title.trim());
         c.setDescription(description == null ? "" : description.trim());
