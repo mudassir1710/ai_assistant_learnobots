@@ -21,7 +21,7 @@ export function loadConversations(): Conversation[] {
     const data: unknown = JSON.parse(raw)
 
     return Array.isArray(data)
-      ? (data as Conversation[])
+      ? (data as Conversation[]).filter((chat) => chat && chat.learnerId == null)
       : []
   } catch {
     return []
@@ -32,7 +32,7 @@ export function saveConversations(list: Conversation[]): void {
   try {
     localStorage.setItem(
       CONV_KEY,
-      JSON.stringify(list.slice(0, 50))
+      JSON.stringify(list.filter((chat) => chat.learnerId == null).slice(0, 50))
     )
   } catch {
     // Storage is full or blocked.

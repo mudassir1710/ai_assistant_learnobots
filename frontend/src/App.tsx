@@ -3,6 +3,8 @@ import AdminView from './components/AdminView'
 import ChatView from './components/ChatView'
 import DashboardView from './components/DashboardView'
 import { getHealth } from './api'
+import { loadConversations } from './storage'
+import type { Conversation, LearnerOption } from './types'
 
 type Tab = 'learn' | 'dashboard' | 'admin'
 type Health = 'checking' | 'up' | 'down'
@@ -13,7 +15,35 @@ const HEALTH_TEXT: Record<Health, string> = {
   down: 'Server unreachable',
 }
 
+interface StudyProps {
+  tab: Tab
+  onLearn: () => void
+  learner: LearnerOption | null
+  onSelect: (next: LearnerOption | null) => void
+}
+
+// App keys this subtree by learner. A switch drops drafts, open messages and outstanding view state together.
+function StudyViews({ tab, onLearn, learner, onSelect }: StudyProps) {
+  const [conversations, setConversations] = useState<Conversation[]>(
+    () => learner === null ? loadConversations() : []
+  )
+  return (
+    <>
+      <div className="view" hidden={tab !== 'learn'}>
+        <ChatView isActive={tab === 'learn'} learner={learner} onSelectLearner={onSelect}
+          conversations={conversations} setConversations={setConversations} />
+      </div>
+      <div className="view" hidden={tab !== 'dashboard'}>
+        {tab === 'dashboard' && (
+          <DashboardView onLearn={onLearn} learner={learner} conversations={conversations} />
+        )}
+      </div>
+    </>
+  )
+}
+
 export default function App() {
+  const [learner, setLearner] = useState<LearnerOption | null>(null)
   const [tab, setTab] = useState<Tab>('learn')
   const [health, setHealth] = useState<Health>('checking')
 
@@ -98,18 +128,13 @@ export default function App() {
       </header>
 
       <div className="app__body">
-        <div className="view" hidden={tab !== 'learn'}>
-          <ChatView isActive={tab === 'learn'} />
-        </div>
-
-        <div className="view" hidden={tab !== 'dashboard'}>
-          {tab === 'dashboard' && (
-            <DashboardView onLearn={() => setTab('learn')} />
-          )}
-        </div>
+        <StudyViews key={learner?.id ?? 'anonymous'} tab={tab} onLearn={() => setTab('learn')}
+          learner={learner} onSelect={setLearner} />
 
         <div className="view" hidden={tab !== 'admin'}>
-          <AdminView />
+          <AdminView onLearnerChange={(id, next) => {
+            setLearner((current) => current?.id === id ? next : current)
+          }} />
         </div>
       </div>
     </div>

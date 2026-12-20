@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { getCourses } from '../api'
-import { loadConversations } from '../storage'
 import { messageOf } from '../lib/format'
-import type { Course } from '../types'
+import type { Conversation, Course, LearnerOption } from '../types'
 
 interface Props {
   onLearn: () => void
+  learner: LearnerOption | null
+  conversations: Conversation[]
 }
 
-export default function DashboardView({ onLearn }: Props) {
+export default function DashboardView({ onLearn, learner, conversations }: Props) {
   const [courses, setCourses] = useState<Course[]>([])
-  const [conversations] = useState(loadConversations)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -84,8 +84,9 @@ export default function DashboardView({ onLearn }: Props) {
         </div>
 
         <p className="muted" style={{ marginBottom: 20 }}>
-          Review your learning activity and discover
-          opportunities to improve your study habits.
+          {learner
+            ? `Showing ${learner.name} (#${learner.id}) in this browser. Message counts include chats opened during this visit.`
+            : 'Showing anonymous activity saved in this browser.'}
         </p>
 
         {loading && (
@@ -199,10 +200,7 @@ export default function DashboardView({ onLearn }: Props) {
         </div>
 
         <p className="muted" style={{ marginTop: 20 }}>
-          Activity statistics are based on conversations
-          saved in this browser. Recommendations are
-          generated using simple study rules, not
-          academic grades or server-side progress records.
+          Study suggestions use simple rules based on the activity shown here.
         </p>
       </div>
     </div>

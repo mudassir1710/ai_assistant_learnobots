@@ -1,26 +1,42 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Composer } from './Composer'
 import { EmptyState } from './EmptyState'
 import { Icon } from './Icons'
 import { Message } from './Message'
 import { Sidebar } from './Sidebar'
 import { SourcesPanel } from './SourcesPanel'
-import { ApiError, getCourses, sendChat } from '../api'
+import { ApiError, getChatMessages, getChatSessions, getCourses, sendChat } from '../api'
+import { mergeSessions, restoreMessages } from '../lib/history'
 import { messageOf, uid } from '../lib/format'
-import { loadConversations, saveConversations } from '../storage'
-import type { ChatMsg, Conversation, Course } from '../types'
+import { saveConversations } from '../storage'
+import type { ChatMsg, Conversation, Course, LearnerOption } from '../types'
 
 // Capture identity and time once per message, before React can replay a state updater.
 function createMessage(fields: Omit<ChatMsg, 'id'>) {
   return { message: { id: uid(), ...fields }, timestamp: Date.now() }
 }
 
-export default function ChatView({ isActive }: { isActive: boolean }) {
+interface Props {
+  isActive: boolean
+  learner: LearnerOption | null
+  onSelectLearner: (next: LearnerOption | null) => void
+  conversations: Conversation[]
+  setConversations: Dispatch<SetStateAction<Conversation[]>>
+}
+
+export default function ChatView({
+  isActive, learner, onSelectLearner, conversations, setConversations,
+}: Props) {
+  const learnerId = learner?.id ?? null
+  const [historyLoading, setHistoryLoading] = useState(learnerId !== null)
+  const [historyError, setHistoryError] = useState('')
+  const [historyAttempt, setHistoryAttempt] = useState(0)
+  const [messageError, setMessageError] = useState('')
+  const [messageAttempt, setMessageAttempt] = useState(0)
   const [courses, setCourses] = useState<Course[]>([])
   const [coursesLoading, setCoursesLoading] = useState(true)
   const [coursesError, setCoursesError] = useState<string | null>(null)
   const [courseId, setCourseId] = useState<number | null>(null)
-  const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations())
   const [activeId, setActiveId] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -60,8 +76,26 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
   }, [isActive])
 
   useEffect(() => {
-    saveConversations(conversations)
-  }, [conversations])
+    if (learnerId === null) saveConversations(conversations)
+  }, [learnerId, conversations])
+
+  useEffect(() => {
+    if (learnerId === null) return
+    let cancelled = false
+    getChatSessions(learnerId)
+      .then((sessions) => {
+        if (!cancelled) setConversations((current) => mergeSessions(learnerId, current, sessions))
+      })
+      .catch((e: unknown) => {
+        // A new browser has no ownership cookie until its first successful chat.
+        if (cancelled || (e instanceof ApiError && e.status === 403)) return
+        setHistoryError(messageOf(e))
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [learnerId, historyAttempt, setConversations])
 
   const course = courses.find((c) => c.id === courseId) ?? null
 
@@ -74,6 +108,25 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
   ) ?? null
 
   const messages = active?.messages ?? []
+  const unopened = learnerId !== null && !messages.length ? active?.sessionId ?? null : null
+
+  useEffect(() => {
+    if (unopened === null || learnerId === null) return
+    let cancelled = false
+    getChatMessages(learnerId, unopened)
+      .then((rows) => {
+        if (cancelled) return
+        if (!rows.length) {
+          setMessageError('No messages are available in this chat.')
+          return
+        }
+        setConversations((current) => restoreMessages(current, learnerId, unopened, rows))
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setMessageError(messageOf(e))
+      })
+    return () => { cancelled = true }
+  }, [learnerId, unopened, messageAttempt, setConversations])
 
   const lastAssistant = messages.findLast(
     (m) => m.role === 'assistant' && !m.isError
@@ -95,6 +148,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
   }, [messages.length, sending])
 
   function resetPanel() {
+    setMessageError('')
     setPanelMsgId(null)
     setHighlightKey(null)
   }
@@ -133,7 +187,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
   }
 
   async function handleSend(text: string) {
-    if (courseId === null || sending || active?.readOnly) return
+    if (courseId === null || sending || active?.readOnly || unopened !== null) return
 
     const clean = text.trim()
     if (!clean) return
@@ -153,6 +207,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
       const conv: Conversation = {
         id: created,
         sessionId: null,
+        learnerId,
         courseId,
         title: clean.slice(0, 60),
         updatedAt: sentAt,
@@ -185,7 +240,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
         courseId,
         message: clean,
         sessionId,
-        learnerId: null,
+        learnerId,
       })
 
       const { message: botMsg, timestamp: receivedAt } = createMessage({
@@ -216,7 +271,9 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
         id: uid(),
         role: 'assistant',
         content: denied
-          ? 'This chat can no longer be continued in this browser. Your saved copy is still available.'
+          ? learnerId === null
+            ? 'This chat can no longer be continued in this browser. Your saved copy is still available.'
+            : 'This chat is no longer available for this learner and browser. Start a new chat.'
           : messageOf(e),
         isError: true,
       }
@@ -246,6 +303,17 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
       />
 
       <Sidebar
+        isActive={isActive}
+        learner={learner}
+        onSelectLearner={onSelectLearner}
+        sending={sending}
+        historyLoading={historyLoading}
+        historyError={historyError}
+        retryHistory={() => {
+          setHistoryLoading(true)
+          setHistoryError('')
+          setHistoryAttempt((n) => n + 1)
+        }}
         courses={courses}
         loading={coursesLoading}
         error={coursesError}
@@ -272,6 +340,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
 
           <div className="chat__title">
             {course ? course.title : 'LearnOBots'}
+            {learner && <span className="chat__learner">{learner.name} (#{learner.id})</span>}
           </div>
 
           <button
@@ -293,9 +362,23 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
               </p>
             )}
 
-            {isActive && course && messages.length === 0 && (
+            {unopened !== null && (messageError ? (
+              <div className="notice notice--error" role="alert">
+                <p>{messageError}</p>
+                <div className="form-row">
+                  <button className="btn" onClick={() => {
+                    setMessageError('')
+                    setMessageAttempt((n) => n + 1)
+                  }}>Try again</button>
+                  <button className="btn" onClick={newChat}>New chat</button>
+                </div>
+              </div>
+            ) : <p className="muted" role="status">Loading chat…</p>)}
+
+            {isActive && course && unopened === null && messages.length === 0 && (
               <EmptyState
                 key={course.id}
+                learnerId={learnerId}
                 course={course}
                 onAsk={handleSend}
               />
@@ -327,7 +410,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
           </div>
         )}
 
-        {course && !active?.readOnly && (
+        {course && unopened === null && !active?.readOnly && (
           <Composer
             disabled={sending}
             placeholder={`Ask a question about ${course.title}`}

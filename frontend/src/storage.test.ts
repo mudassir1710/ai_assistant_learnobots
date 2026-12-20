@@ -73,6 +73,15 @@ describe('Conversation storage', () => {
     expect(loadConversations()).toEqual([cached])
   })
 
+  it('never puts linked messages in the anonymous cache or restores them from it', () => {
+    const linked = { ...conversation, learnerId: 7, title: 'Only in memory' }
+    saveConversations([conversation, linked])
+    expect(loadConversations()).toEqual([conversation])
+    expect([...storage.values()].join('')).not.toContain(linked.title)
+    storage.set('learnobots.conversations.v1', JSON.stringify([linked, conversation]))
+    expect(loadConversations()).toEqual([conversation])
+  })
+
   it('handles corrupted storage data', () => {
     storage.set(
       'learnobots.conversations.v1',

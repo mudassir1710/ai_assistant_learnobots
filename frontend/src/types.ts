@@ -37,6 +37,7 @@ export interface ChatMsg {
 }
 
 export interface Conversation {
+  learnerId?: number | null
   id: string
   sessionId: number | null
   readOnly?: boolean
@@ -44,4 +45,38 @@ export interface Conversation {
   title: string
   updatedAt: number
   messages: ChatMsg[]
+}
+
+export interface LearnerOption {
+  id: number
+  name: string
+}
+
+export interface Learner extends LearnerOption {
+  email: string
+  createdAt: string
+}
+
+export type ProgressStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'
+
+export interface MaterialProgress {
+  learnerId: number
+  courseId: number
+  materialId: number
+  status: ProgressStatus
+  updatedAt: string | null
+}
+
+export interface ChatSession {
+  id: number
+  courseId: number
+  createdAt: string
+}
+
+export interface HistoryMessage {
+  id: number
+  role: 'student' | 'assistant'
+  content: string
+  grounded: boolean
+  createdAt: string
 }

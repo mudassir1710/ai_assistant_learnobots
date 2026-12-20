@@ -1,8 +1,16 @@
 import { useState } from 'react'
 import { Icon } from './Icons'
-import type { Conversation, Course } from '../types'
+import { LearnerPicker } from './LearnerPicker'
+import type { Conversation, Course, LearnerOption } from '../types'
 
 interface Props {
+  isActive: boolean
+  learner: LearnerOption | null
+  onSelectLearner: (next: LearnerOption | null) => void
+  sending: boolean
+  historyLoading: boolean
+  historyError: string
+  retryHistory: () => void
   courses: Course[]
   loading: boolean
   error: string | null
@@ -63,6 +71,9 @@ export function Sidebar(props: Props) {
 
   return (
     <aside className="sidebar" data-open={open}>
+      {props.isActive && (
+        <LearnerPicker learner={props.learner} onSelect={props.onSelectLearner} disabled={props.sending} />
+      )}
       <div className="sidebar__block">
         <button
           type="button"
@@ -148,7 +159,17 @@ export function Sidebar(props: Props) {
             Recent chats ({conversations.length})
           </h2>
 
-          {conversations.length === 0 && (
+          {props.historyLoading && <p className="sidebar__note" role="status">Loading saved chats…</p>}
+          {props.historyError && (
+            <div role="alert" className="sidebar__note sidebar__note--error">
+              {props.historyError}
+              <button type="button" className="btn" onClick={props.retryHistory}>Retry history</button>
+            </div>
+          )}
+          {props.learner && (
+            <p className="sidebar__note">Only chats available to this browser are shown.</p>
+          )}
+          {!props.historyLoading && !props.historyError && conversations.length === 0 && (
             <p className="sidebar__note">
               No conversations yet. Start a new chat
               to begin learning.
@@ -201,14 +222,16 @@ export function Sidebar(props: Props) {
                   {conversation.title}
                 </button>
 
-                <button
-                  type="button"
-                  className="icon-btn conv__delete"
-                  aria-label={`Delete chat: ${conversation.title}`}
-                  onClick={() => deleteChat(conversation)}
-                >
-                  <Icon name="close" size={14} />
-                </button>
+                {!props.learner && (
+                  <button
+                    type="button"
+                    className="icon-btn conv__delete"
+                    aria-label={`Delete chat: ${conversation.title}`}
+                    onClick={() => deleteChat(conversation)}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                )}
               </li>
             ))}
           </ul>

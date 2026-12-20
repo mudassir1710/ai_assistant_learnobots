@@ -15,11 +15,17 @@ import {
 } from '../api'
 import { formatDate, formatSize, messageOf } from '../lib/format'
 import { clearAdminKey, getAdminKey, setAdminKey } from '../storage'
-import type { Course, Material } from '../types'
+import type { Course, LearnerOption, Material } from '../types'
+import LearnerAdmin from './LearnerAdmin'
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null
 
-export default function AdminView() {
+interface Props {
+  onLearnerChange: (id: number, learner: LearnerOption | null) => void
+}
+
+export default function AdminView({ onLearnerChange }: Props) {
+  const [showLearners, setShowLearners] = useState(false)
   const [adminKey, setKey] = useState<string>(() => getAdminKey())
   const [keyInput, setKeyInput] = useState('')
   const [unlocked, setUnlocked] = useState(false)
@@ -89,6 +95,7 @@ export default function AdminView() {
     clearAdminKey()
     setKey('')
     setUnlocked(false)
+    setShowLearners(false)
     setCourses([])
     setSelectedId(null)
     setMaterials(null)
@@ -244,7 +251,7 @@ export default function AdminView() {
       <div className="admin">
         <form className="card lock" onSubmit={unlock}>
           <h2>Administration</h2>
-          <p>Enter the admin key to manage courses and course materials.</p>
+          <p>Enter the admin key to manage courses, materials and learners.</p>
           <div className="field">
             <label htmlFor="admin-key">Admin key</label>
             <input
@@ -291,7 +298,16 @@ export default function AdminView() {
           </div>
         )}
 
-        <div className="admin__grid">
+        <nav className="form-row learner-tabs" aria-label="Administration sections">
+          <button type="button" className="btn" aria-pressed={!showLearners} disabled={busy}
+            onClick={() => { setShowLearners(false); setNotice(null) }}>Courses &amp; materials</button>
+          <button type="button" className="btn" aria-pressed={showLearners} disabled={busy}
+            onClick={() => { setShowLearners(true); setNotice(null) }}>Learners</button>
+        </nav>
+        {showLearners && (
+          <LearnerAdmin adminKey={adminKey} busy={busy} run={run} onError={handleError} onChange={onLearnerChange} />
+        )}
+        <div className="admin__grid" hidden={showLearners}>
           <section className="card" aria-labelledby="courses-heading">
             <h2 id="courses-heading">Courses</h2>
 

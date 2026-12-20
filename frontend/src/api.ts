@@ -1,4 +1,7 @@
-﻿import type { ChatReply, Course, Material } from './types'
+﻿import type {
+  ChatReply, ChatSession, Course, HistoryMessage, Learner, LearnerOption,
+  Material, MaterialProgress, ProgressStatus,
+} from './types'
 
 const BASE =
   (import.meta.env.VITE_API_URL as string | undefined) ??
@@ -23,6 +26,7 @@ const ERROR_MESSAGES: Record<number, string> = {
   401: 'Incorrect admin key. Please enter the correct key.',
   403: 'You do not have permission to perform this action.',
   404: 'The requested course or resource could not be found.',
+  409: 'A learner with that email already exists.',
   413: 'The uploaded file is too large.',
   429: 'Too many requests. Please wait a moment and try again.',
   500: 'Something went wrong on the server. Please try again.',
@@ -269,3 +273,45 @@ export function adminUploadMaterial(
     key
   )
 }
+
+export type LearnerInput = Pick<Learner, 'name' | 'email'>
+
+export const adminListLearners = (key: string) =>
+  request<Learner[]>('/api/admin/learners', {}, key)
+
+export const adminGetLearner = (key: string, id: number) =>
+  request<Learner>(`/api/admin/learners/${id}`, {}, key)
+
+export function adminSaveLearner(key: string, id: number | null, input: LearnerInput) {
+  const path = id === null ? '/api/admin/learners' : `/api/admin/learners/${id}`
+  return request<Learner>(path, {
+    method: id === null ? 'POST' : 'PUT',
+    body: JSON.stringify({ name: input.name.trim(), email: input.email.trim() }),
+  }, key)
+}
+
+export const adminDeleteLearner = (key: string, id: number) =>
+  request<void>(`/api/admin/learners/${id}`, { method: 'DELETE' }, key)
+
+export const getLearners = () => request<LearnerOption[]>('/api/learners')
+
+const progressPath = (learnerId: number, courseId: number) =>
+  `/api/learners/${learnerId}/courses/${courseId}/progress`
+
+export const getProgress = (learnerId: number, courseId: number) =>
+  request<MaterialProgress[]>(progressPath(learnerId, courseId))
+
+export const updateProgress = (
+  learnerId: number, courseId: number, materialId: number, status: ProgressStatus
+) => request<MaterialProgress>(`${progressPath(learnerId, courseId)}/${materialId}`, {
+  method: 'PUT',
+  body: JSON.stringify({ status }),
+})
+
+export const getChatSessions = (learnerId: number) =>
+  request<ChatSession[]>(`/api/chat/sessions?learnerId=${learnerId}`, { credentials: 'include' })
+
+export const getChatMessages = (learnerId: number, sessionId: number) =>
+  request<HistoryMessage[]>(`/api/chat/sessions/${sessionId}/messages?learnerId=${learnerId}`, {
+    credentials: 'include',
+  })

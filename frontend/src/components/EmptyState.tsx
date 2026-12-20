@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { getCourseMaterials } from '../api'
+import { getCourseMaterials, getProgress, updateProgress } from '../api'
 import { Icon } from './Icons'
-import type { Course, Material } from '../types'
+import type { Course, Material, MaterialProgress, ProgressStatus } from '../types'
 import { formatSize, messageOf } from '../lib/format'
 
 interface Props {
   course: Course
+  learnerId: number | null
   onAsk: (question: string) => void
 }
 
@@ -27,7 +28,17 @@ function starters(course: Course, materials: Material[]): string[] {
   return questions
 }
 
-export function EmptyState({ course, onAsk }: Props) {
+const progressLabels: Record<ProgressStatus, string> = {
+  NOT_STARTED: 'Not started',
+  IN_PROGRESS: 'In progress',
+  COMPLETED: 'Completed',
+}
+
+export function EmptyState({ course, learnerId, onAsk }: Props) {
+  const [progress, setProgress] = useState<Map<number, MaterialProgress> | null>(null)
+  const [progressError, setProgressError] = useState('')
+  const [saving, setSaving] = useState<number | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [materials, setMaterials] = useState<Material[] | null>(null)
   const [materialsError, setMaterialsError] = useState<string | null>(null)
 
@@ -46,6 +57,36 @@ export function EmptyState({ course, onAsk }: Props) {
     }
   }, [course.id])
 
+
+  useEffect(() => {
+    if (learnerId === null) return
+    let cancelled = false
+    getProgress(learnerId, course.id).then((rows) => {
+      if (cancelled) return
+      setProgress(new Map(rows.filter((row) => row.learnerId === learnerId && row.courseId === course.id)
+        .map((row) => [row.materialId, row])))
+    }).catch((e: unknown) => {
+      if (!cancelled) setProgressError(messageOf(e))
+    })
+    return () => { cancelled = true }
+  }, [learnerId, course.id, attempt])
+
+  async function changeStatus(materialId: number, status: ProgressStatus) {
+    if (learnerId === null || !progress || saving !== null) return
+    setSaving(materialId)
+    setProgressError('')
+    try {
+      const saved = await updateProgress(learnerId, course.id, materialId, status)
+      if (saved.learnerId !== learnerId || saved.courseId !== course.id || saved.materialId !== materialId) {
+        throw new Error('Could not confirm the progress update.')
+      }
+      setProgress(new Map(progress).set(materialId, saved))
+    } catch (e) {
+      setProgressError(messageOf(e))
+    } finally {
+      setSaving(null)
+    }
+  }
 
   const materialCount = materials?.length ?? 0
 
@@ -100,12 +141,29 @@ export function EmptyState({ course, onAsk }: Props) {
               {' available for learning.'}
             </p>
 
+            {learnerId === null ? (
+              <p className="muted">Select a demo learner in the course menu to track progress.</p>
+            ) : progressError ? (
+              <div className="notice notice--error" role="alert">
+                {progressError}{' '}
+                <button type="button" className="btn" onClick={() => {
+                  setProgressError('')
+                  setProgress(null)
+                  setAttempt((n) => n + 1)
+                }}>Reload progress</button>
+              </div>
+            ) : !progress ? (
+              <p role="status" className="muted">Loading progress…</p>
+            ) : (
+              <p className="muted">Changes save automatically. Open New chat to return to these controls.</p>
+            )}
+
             <ul className="material-list">
               {materials.map((material) => (
                 <li key={material.id} className="material">
                   <Icon name="file" size={18} />
 
-                  <div>
+                  <div className="material__details">
                     <div className="material__title">
                       {material.title}
                     </div>
@@ -121,6 +179,22 @@ export function EmptyState({ course, onAsk }: Props) {
                       {formatSize(material.fileSize)}
                     </div>
                   </div>
+                  {learnerId !== null && progress && (
+                    <div className="progress-control">
+                      <select className="input" aria-label={`Progress for ${material.title}`}
+                        value={progress.get(material.id)?.status ?? 'NOT_STARTED'}
+                        onChange={(e) => void changeStatus(material.id, e.target.value as ProgressStatus)}
+                        disabled={saving !== null}>
+                        {Object.entries(progressLabels).map(([value, label]) => (
+                          <option key={value} value={value}>{label}</option>
+                        ))}
+                      </select>
+                      <div className="material__meta" role="status">
+                        {saving === material.id ? 'Saving…' : progress.get(material.id)?.updatedAt &&
+                          `Saved ${new Date(progress.get(material.id)!.updatedAt!).toLocaleString()}`}
+                      </div>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

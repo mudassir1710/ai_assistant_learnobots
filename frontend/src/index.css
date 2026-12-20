@@ -1245,3 +1245,69 @@ ul {
     opacity: 1;
   }
 }
+/* Synthetic learner profiles and course progress */
+.learner-tabs {
+  margin-bottom: 18px;
+}
+
+.learner-tabs .btn[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.learner-hint {
+  margin-bottom: 14px;
+}
+
+.learner-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.learner-picker {
+  display: grid;
+  gap: 7px;
+}
+
+.learner-picker .sidebar__label {
+  margin: 0;
+}
+
+.learner-picker .input {
+  min-width: 0;
+}
+
+.chat__learner {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.empty .material {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.material__details {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.progress-control {
+  width: 168px;
+  max-width: 100%;
+}
+
+.progress-control .material__meta {
+  margin-top: 3px;
+}
+
+@media (max-width: 600px) {
+  .progress-control {
+    width: 100%;
+  }
+}

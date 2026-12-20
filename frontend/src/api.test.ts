@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { adminListCourses, adminRenameMaterial, adminUploadMaterial, getCourses, sendChat } from './api'
+import {
+  adminDeleteLearner, adminGetLearner, adminListCourses, adminListLearners, adminRenameMaterial,
+  adminSaveLearner, adminUploadMaterial, getChatMessages, getChatSessions, getCourses,
+  getLearners, getProgress, sendChat, updateProgress,
+} from './api'
 
 const fetchMock = vi.fn<typeof fetch>()
 const payload = { courseId: 1, learnerId: null, message: 'Hello', sessionId: null }
@@ -122,5 +126,91 @@ describe('Material administration', () => {
     const [, init] = fetchMock.mock.calls[0]
     expect(init?.body).toBeInstanceOf(FormData)
     expect(new Headers(init?.headers).has('Content-Type')).toBe(false)
+  })
+})
+
+describe('Learner management and study activity', () => {
+  it('uses the protected CRUD routes with explicit fields and no chat credentials', async () => {
+    const input = { name: '  Demo  ', email: ' demo@example.test ', id: 13, createdAt: 'invalid' }
+    fetchMock.mockImplementation(async () => Response.json({}))
+    await adminListLearners('key')
+    await adminGetLearner('key', 7)
+    await adminSaveLearner('key', null, input)
+    await adminSaveLearner('key', 7, input)
+    await adminDeleteLearner('key', 7)
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url).split('/api/')[1], init?.method ?? 'GET']))
+      .toEqual([
+        ['admin/learners', 'GET'], ['admin/learners/7', 'GET'], ['admin/learners', 'POST'],
+        ['admin/learners/7', 'PUT'], ['admin/learners/7', 'DELETE'],
+      ])
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(new Headers(init?.headers).get('X-Admin-Key')).toBe('key')
+      expect(init?.credentials).toBeUndefined()
+      if (init?.body) {
+        expect(JSON.parse(String(init.body))).toEqual({ name: 'Demo', email: 'demo@example.test' })
+      }
+    }
+  })
+
+  it.each([401, 409])('maps rejected learner writes without leaking diagnostics (%i)', async (status) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'private diagnostic' }, { status }))
+    await expect(adminSaveLearner('key', null, { name: 'Demo', email: 'demo@example.test' }))
+      .rejects.toMatchObject({
+        status, message: status === 409 ? 'A learner with that email already exists.' : expect.stringContaining('admin key'),
+      })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('requests public names and course progress without an admin key', async () => {
+    fetchMock.mockImplementation(async () => Response.json([]))
+    await getLearners()
+    await getProgress(9, 4)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/api\/learners$/)
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(/\/api\/learners\/9\/courses\/4\/progress$/)
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(new Headers(init?.headers).has('X-Admin-Key')).toBe(false)
+      expect(init?.credentials).toBeUndefined()
+    }
+  })
+
+  it.each(['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'] as const)('updates one scoped material to %s', async (status) => {
+    const row = { learnerId: 7, courseId: 2, materialId: 11, status, updatedAt: '2026-12-20T10:00:00' }
+    fetchMock.mockResolvedValueOnce(Response.json(row))
+    await expect(updateProgress(7, 2, 11, status)).resolves.toEqual(row)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toMatch(/\/api\/learners\/7\/courses\/2\/progress\/11$/)
+    expect(init?.method).toBe('PUT')
+    expect(JSON.parse(String(init?.body))).toEqual({ status })
+    expect(new Headers(init?.headers).has('X-Admin-Key')).toBe(false)
+    expect(init?.credentials).toBeUndefined()
+  })
+
+  it('reports a rejected relationship without retrying or changing the learner', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 404 }))
+    await expect(updateProgress(7, 3, 11, 'COMPLETED')).rejects.toMatchObject({ status: 404 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the learner on new chats and continuations and scopes credentialed history reads', async () => {
+    fetchMock.mockImplementation(async () => Response.json([]))
+    await sendChat({ ...payload, learnerId: 7 })
+    await sendChat({ ...payload, learnerId: 7, sessionId: 21 })
+    await getChatSessions(7)
+    await getChatMessages(7, 21)
+    const calls = fetchMock.mock.calls
+    expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ ...payload, learnerId: 7 })
+    expect(JSON.parse(String(calls[1][1]?.body))).toEqual({ ...payload, learnerId: 7, sessionId: 21 })
+    expect(String(calls[2][0])).toContain('/api/chat/sessions?learnerId=7')
+    expect(String(calls[3][0])).toContain('/api/chat/sessions/21/messages?learnerId=7')
+    for (const [, init] of calls) {
+      expect(init?.credentials).toBe('include')
+      expect(new Headers(init?.headers).has('X-Admin-Key')).toBe(false)
+    }
+  })
+
+  it('does not retry forbidden history with another learner or anonymously', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 403 }))
+    await expect(getChatMessages(7, 21)).rejects.toMatchObject({ status: 403 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
