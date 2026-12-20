@@ -12,7 +12,7 @@ public interface CourseRepository
         extends JpaRepository<Course, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_READ)
-    Optional<Course> findForChatById(Long id);
+    Optional<Course> findForShareById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Course> findForDeletionById(Long id);

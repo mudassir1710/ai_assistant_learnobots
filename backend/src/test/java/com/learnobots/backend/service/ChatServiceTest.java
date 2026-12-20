@@ -55,7 +55,7 @@ class ChatServiceTest {
         });
         when(messages.save(any(ChatMessage.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        when(courses.findForChatById(1L)).thenReturn(Optional.of(new Course()));
+        when(courses.findForShareById(1L)).thenReturn(Optional.of(new Course()));
         MaterialRepository materials = mock(MaterialRepository.class);
         Material material = new Material();
         material.setCourseId(1L);
@@ -190,7 +190,7 @@ class ChatServiceTest {
         assertThrows(NoSuchElementException.class,
                 () -> service.chat(new ChatRequest(1L, "Hi", null, 9L), owner));
 
-        when(courses.findForChatById(1L)).thenReturn(Optional.empty());
+        when(courses.findForShareById(1L)).thenReturn(Optional.empty());
         assertThrows(NoSuchElementException.class,
                 () -> service.chat(new ChatRequest(1L, "Hi", null, null), owner));
         verify(groq, times(2)).generateAnswer(isNull(), anyList(), eq("Hi"));

@@ -8,8 +8,10 @@ import {
   adminDeleteMaterial,
   adminListCourses,
   adminListMaterials,
+  adminRenameMaterial,
   adminUpdateCourse,
   adminUploadMaterial,
+  materialFileError,
 } from '../api'
 import { formatDate, formatSize, messageOf } from '../lib/format'
 import { clearAdminKey, getAdminKey, setAdminKey } from '../storage'
@@ -41,15 +43,8 @@ export default function AdminView() {
   const [fileTitle, setFileTitle] = useState('')
   const [fileInputKey, setFileInputKey] = useState(0)
   const [uploading, setUploading] = useState(false)
-  const fileError = file
-    ? !/\.(pdf|txt)$/i.test(file.name)
-      ? 'Only PDF and TXT files are supported.'
-      : file.size === 0
-        ? 'The selected file is empty.'
-        : file.size > 10 * 1024 * 1024
-          ? 'File size must not exceed 10 MB.'
-          : null
-    : null
+  const [renaming, setRenaming] = useState<{ id: number; title: string } | null>(null)
+  const fileError = file ? materialFileError(file)?.message : null
 
   function clearFile() {
     setFile(null)
@@ -62,6 +57,7 @@ export default function AdminView() {
     setSelectedId(id)
     setMaterials(null)
     setConfirmMaterial(null)
+    setRenaming(null)
     clearFile()
   }
 
@@ -96,6 +92,8 @@ export default function AdminView() {
     setCourses([])
     setSelectedId(null)
     setMaterials(null)
+    setConfirmMaterial(null)
+    setRenaming(null)
     clearFile()
     setNotice(message ? { kind: 'error', text: message } : null)
   }
@@ -212,6 +210,17 @@ export default function AdminView() {
       setMaterials((list) => list && [...list, created])
       clearFile()
     }, 'Material uploaded and indexed for search.').finally(() => setUploading(false))
+  }
+
+  function renameMaterial(e: FormEvent) {
+    e.preventDefault()
+    if (busy || !renaming?.title.trim()) return
+    const { id, title } = renaming
+    void run(async () => {
+      const updated = await adminRenameMaterial(adminKey, id, title)
+      setMaterials((list) => list && list.map((m) => m.id === id ? updated : m))
+      setRenaming(null)
+    }, 'Material renamed.')
   }
 
   function removeMaterial(id: number) {
@@ -372,7 +381,7 @@ export default function AdminView() {
             {selected && (
               <>
                 <form onSubmit={upload} style={{ marginBottom: 16 }}>
-                  <p className="hint">PDF or TXT files, up to 10 MB. Scanned PDFs without selectable text are rejected.</p>
+                  <p className="hint">PDF or UTF-8 TXT, up to 10 MB (10,485,760 bytes) and 1,000,000 characters. PDFs need selectable text.</p>
                   <div className="field">
                     <label htmlFor="file">File</label>
                     <input
@@ -427,13 +436,34 @@ export default function AdminView() {
                       <tbody>
                         {materials.map((m) => (
                           <tr key={m.id}>
-                            <td>{m.title}</td>
+                            <td>
+                              {renaming?.id === m.id ? (
+                                <form onSubmit={renameMaterial}>
+                                  <input
+                                    className="input"
+                                    aria-label="Material title"
+                                    value={renaming.title}
+                                    maxLength={255}
+                                    disabled={busy}
+                                    onChange={(e) => setRenaming({ id: m.id, title: e.target.value })}
+                                  />
+                                  <div className="form-row">
+                                    <button type="submit" className="btn btn--primary btn--small" disabled={busy || !renaming.title.trim()}>
+                                      Save
+                                    </button>
+                                    <button type="button" className="btn btn--small" disabled={busy} onClick={() => setRenaming(null)}>
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </form>
+                              ) : m.title}
+                            </td>
                             <td>{m.fileType.toUpperCase()}</td>
                             <td>{m.pageCount}</td>
                             <td>{formatSize(m.fileSize)}</td>
                             <td>{formatDate(m.uploadedAt)}</td>
                             <td>
-                              {confirmMaterial === m.id ? (
+                              {renaming?.id === m.id ? null : confirmMaterial === m.id ? (
                                 <div className="confirm" role="alert">
                                   <button type="button" className="btn btn--danger btn--small" disabled={busy} onClick={() => removeMaterial(m.id)}>
                                     Delete
@@ -443,14 +473,32 @@ export default function AdminView() {
                                   </button>
                                 </div>
                               ) : (
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  aria-label={`Delete ${m.title}`}
-                                  onClick={() => setConfirmMaterial(m.id)}
-                                >
-                                  <Icon name="trash" />
-                                </button>
+                                <div className="row-actions">
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    aria-label={`Rename ${m.title}`}
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setConfirmMaterial(null)
+                                      setRenaming({ id: m.id, title: m.title })
+                                    }}
+                                  >
+                                    <Icon name="edit" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    aria-label={`Delete ${m.title}`}
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setRenaming(null)
+                                      setConfirmMaterial(m.id)
+                                    }}
+                                  >
+                                    <Icon name="trash" />
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>

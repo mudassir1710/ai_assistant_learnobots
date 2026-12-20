@@ -53,7 +53,7 @@ public class ChatTurnPersistence {
                              boolean grounded, List<SourceReference> references) {
         Long courseId = request.courseId();
         // Course and material deletion take exclusive locks before enumerating dependent rows.
-        courses.findForChatById(courseId).orElseThrow(() -> new NoSuchElementException("Course not found."));
+        courses.findForShareById(courseId).orElseThrow(() -> new NoSuchElementException("Course not found."));
         requireLearner(request.learnerId());
         ChatSession session;
         if (request.sessionId() == null) {

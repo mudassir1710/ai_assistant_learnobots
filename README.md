@@ -124,6 +124,7 @@ The answer should show **Verified from course material** and a source chip such 
 - PDF processing stops at 2,000 pages, 1,000,000 text positions or 2,000,000 content operators to limit work on dense or malformed documents.
 - Scanned PDFs without selectable text are rejected, because there is nothing to extract.
 - Uploaded files are stored in `backend/uploads/`. This folder is not committed to Git.
+- A database rollback triggers cleanup of new uploads. Deletion stages each file in the same folder with a `.pending-delete` suffix. Spring restores it on rollback or removes it after commit. If the process stops mid-operation or cleanup fails, reconcile the staged file against the corresponding material row before restoring or removing it.
 
 ## API overview
 

@@ -4,11 +4,16 @@ import com.learnobots.backend.config.FrontendOrigins;
 import com.learnobots.backend.controller.ApiExceptionHandler;
 import com.learnobots.backend.config.WebConfig;
 import com.learnobots.backend.controller.AdminCourseController;
+import com.learnobots.backend.controller.AdminMaterialController;
+import com.learnobots.backend.dto.MaterialView;
+import com.learnobots.backend.service.MaterialService;
+import org.springframework.mock.web.MockMultipartFile;
 import com.learnobots.backend.controller.CourseController;
 import com.learnobots.backend.entity.Course;
 import com.learnobots.backend.repository.*;
 import com.learnobots.backend.security.AdminKeyInterceptor;
 import com.learnobots.backend.service.CourseAdminService;
+import com.learnobots.backend.service.MaterialFiles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,7 +44,7 @@ class CourseAuthorizationTest {
     @TestConfiguration
     @EnableWebMvc
     @Import({FrontendOrigins.class, ApiExceptionHandler.class, WebConfig.class, AdminKeyInterceptor.class,
-            CourseController.class, AdminCourseController.class, CourseAdminService.class})
+            CourseController.class, AdminCourseController.class, AdminMaterialController.class, CourseAdminService.class})
     static class MvcConfig {}
 
     private static final String ADMIN = "/api/admin/courses";
@@ -49,6 +54,8 @@ class CourseAuthorizationTest {
             {"title":" New ","description":"Updated"}
             """;
 
+    @MockitoBean MaterialService materialService;
+    @MockitoBean MaterialFiles files;
     @MockitoBean CourseRepository courses;
     @MockitoBean MaterialRepository materials;
     @MockitoBean MaterialChunkRepository chunks;
@@ -99,7 +106,7 @@ class CourseAuthorizationTest {
     }
 
     private void assertUntouched() {
-        verifyNoInteractions(courses, materials, chunks, progress, sessions, messages, sources);
+        verifyNoInteractions(files, courses, materials, chunks, progress, sessions, messages, sources);
         assertEquals("Original", stored.getTitle());
         assertEquals("Initial", stored.getDescription());
     }
@@ -120,6 +127,43 @@ class CourseAuthorizationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
         assertUntouched();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "invalid")
+    void everyMaterialRouteRequiresAnAdminKey(String key) throws Exception {
+        String collection = ADMIN + "/1/materials";
+        String item = "/api/admin/materials/7";
+        for (var request : List.of(
+                multipart(collection).file("file", new byte[]{65}), get(collection), get(item),
+                put(item).contentType("application/json").content(INPUT), delete(item))) {
+            if (key != null) request.header(HEADER, key);
+            mvc.perform(request).andExpect(status().isUnauthorized());
+        }
+        verifyNoInteractions(materialService);
+    }
+
+    @Test
+    void adminCanUploadListViewRenameAndDeleteMaterialMetadata() throws Exception {
+        String collection = ADMIN + "/1/materials";
+        String item = "/api/admin/materials/7";
+        var upload = new MockMultipartFile("file", "a.txt", "text/plain", new byte[]{65});
+        var view = new MaterialView(7L, 1L, "a.txt", "txt", 1L, 1, null);
+        when(materialService.upload(1L, null, upload)).thenReturn(view);
+        when(materialService.get(7L)).thenReturn(view);
+        when(materialService.list(1L)).thenReturn(List.of(view));
+        when(materialService.rename(7L, "New")).thenReturn(new MaterialView(7L, 1L, "New", "txt", 1L, 1, null));
+        mvc.perform(multipart(collection).file(upload).header(HEADER, KEY))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7));
+        mvc.perform(get(collection).header(HEADER, KEY))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("a.txt"));
+        mvc.perform(get(item).header(HEADER, KEY)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.fileType").value("txt")).andExpect(jsonPath("$.fileReference").doesNotExist());
+        mvc.perform(put(item).header(HEADER, KEY).contentType("application/json").content("{\"title\":\"New\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("New"));
+        mvc.perform(delete(item).header(HEADER, KEY)).andExpect(status().isNoContent());
+        verify(materialService).delete(7L);
     }
 
     @Test

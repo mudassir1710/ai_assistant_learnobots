@@ -85,7 +85,7 @@ class OfflineChatServer {
             ReflectionTestUtils.setField(course, "id", 1L);
             when(courses.findAll()).thenReturn(List.of(course));
             when(courses.existsById(1L)).thenReturn(true);
-            when(courses.findForChatById(1L)).thenReturn(Optional.of(course));
+            when(courses.findForShareById(1L)).thenReturn(Optional.of(course));
             return courses;
         }
 

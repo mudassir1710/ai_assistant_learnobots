@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { adminListCourses, getCourses, sendChat } from './api'
+import { adminListCourses, adminRenameMaterial, adminUploadMaterial, getCourses, sendChat } from './api'
 
 const fetchMock = vi.fn<typeof fetch>()
 const payload = { courseId: 1, learnerId: null, message: 'Hello', sessionId: null }
@@ -89,5 +89,38 @@ describe('API errors and deadlines', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('Material administration', () => {
+  it('renames the selected material using only the admin key and trimmed title', async () => {
+    const material = { id: 7, courseId: 1, title: 'Revised' }
+    fetchMock.mockResolvedValueOnce(Response.json(material))
+    await expect(adminRenameMaterial('synthetic', 7, '  Revised  ')).resolves.toEqual(material)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toMatch(/\/api\/admin\/materials\/7$/)
+    expect(init?.method).toBe('PUT')
+    expect(init?.credentials).toBeUndefined()
+    expect(new Headers(init?.headers).get('X-Admin-Key')).toBe('synthetic')
+    expect(JSON.parse(String(init?.body))).toEqual({ title: 'Revised' })
+  })
+
+  it('keeps rejected renames visible to the caller without retrying', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 401 }))
+    await expect(adminRenameMaterial('synthetic', 7, 'Notes')).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('enforces the same upload byte limit as the server', async () => {
+    const upload = (file: File) => adminUploadMaterial('synthetic', 1, file, '')
+    expect(() => upload(new File([], 'a.txt'))).toThrow(/empty/)
+    expect(() => upload(new File(['x'], 'a.csv'))).toThrow(/PDF and TXT/)
+    expect(() => upload(new File([new Uint8Array(10_485_761)], 'a.pdf'))).toThrow(/10 MB/)
+    expect(fetchMock).not.toHaveBeenCalled()
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 201 }))
+    await upload(new File([new Uint8Array(10_485_760)], 'a.PDF'))
+    const [, init] = fetchMock.mock.calls[0]
+    expect(init?.body).toBeInstanceOf(FormData)
+    expect(new Headers(init?.headers).has('Content-Type')).toBe(false)
   })
 })

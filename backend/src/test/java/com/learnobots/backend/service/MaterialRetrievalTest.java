@@ -1,5 +1,6 @@
 package com.learnobots.backend.service;
 
+import com.learnobots.backend.entity.Course;
 import com.learnobots.backend.entity.Material;
 import com.learnobots.backend.entity.MaterialChunk;
 import com.learnobots.backend.rag.HashingEmbedder;
@@ -12,11 +13,13 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.io.ByteArrayOutputStream;
@@ -27,6 +30,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -42,10 +46,17 @@ class MaterialRetrievalTest {
 
     @BeforeEach
     void setup() {
+        TransactionSynchronizationManager.initSynchronization();
+        when(courses.findForShareById(anyLong())).thenReturn(Optional.of(new Course()));
         when(courses.existsById(1L)).thenReturn(true);
         when(courses.existsById(2L)).thenReturn(true);
         service = new MaterialService(courses, materials, chunks, mock(ProgressRepository.class),
-                mock(MessageSourceRepository.class), new TextChunker(900, 150), embedder, dir.toString());
+                mock(MessageSourceRepository.class), new TextChunker(900, 150), embedder, new MaterialFiles(dir.toString()));
+    }
+
+    @AfterEach
+    void clearSynchronization() {
+        TransactionSynchronizationManager.clearSynchronization();
     }
 
     @Test

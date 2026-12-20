@@ -7,18 +7,14 @@ import com.learnobots.backend.rag.HashingEmbedder;
 import com.learnobots.backend.rag.TextChunker;
 import com.learnobots.backend.rag.VectorCodec;
 import com.learnobots.backend.repository.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.UUID;
 
 @Service
 public class MaterialService {
@@ -30,7 +26,7 @@ public class MaterialService {
     private final MessageSourceRepository sourceRepository;
     private final TextChunker chunker;
     private final HashingEmbedder embedder;
-    private final String storageDir;
+    private final MaterialFiles files;
 
     public MaterialService(CourseRepository courseRepository,
                            MaterialRepository materialRepository,
@@ -39,7 +35,7 @@ public class MaterialService {
                            MessageSourceRepository sourceRepository,
                            TextChunker chunker,
                            HashingEmbedder embedder,
-                           @Value("${materials.storage.dir:uploads}") String storageDir) {
+                           MaterialFiles files) {
         this.courseRepository = courseRepository;
         this.materialRepository = materialRepository;
         this.chunkRepository = chunkRepository;
@@ -47,7 +43,7 @@ public class MaterialService {
         this.sourceRepository = sourceRepository;
         this.chunker = chunker;
         this.embedder = embedder;
-        this.storageDir = storageDir;
+        this.files = files;
     }
 
     @Transactional
@@ -56,22 +52,20 @@ public class MaterialService {
             throw new NoSuchElementException("Course not found.");
         }
         MaterialUpload upload = MaterialUpload.read(title, file);
-        Path stored = store(upload.bytes(), upload.type());
-        try {
-            Material m = new Material();
-            m.setCourseId(courseId);
-            m.setTitle(upload.title());
-            m.setFileType(upload.type());
-            m.setFileSize((long) upload.bytes().length);
-            m.setFileReference(stored.toString());
-            m.setPageCount(upload.pages().size());
-            m = materialRepository.save(m);
-            saveChunks(m, upload.pages());
-            return MaterialView.from(m);
-        } catch (RuntimeException e) {
-            deleteFile(stored.toString());
-            throw e;
-        }
+        // A course may be deleted while parsing. Lock it only for the write phase.
+        courseRepository.findForShareById(courseId)
+                .orElseThrow(() -> new NoSuchElementException("Course not found."));
+        Path stored = files.store(upload);
+        Material m = new Material();
+        m.setCourseId(courseId);
+        m.setTitle(upload.title());
+        m.setFileType(upload.type());
+        m.setFileSize((long) upload.bytes().length);
+        m.setFileReference(stored.toString());
+        m.setPageCount(upload.pages().size());
+        m = materialRepository.save(m);
+        saveChunks(m, upload.pages());
+        return MaterialView.from(m);
     }
 
     public List<MaterialView> list(Long courseId) {
@@ -86,25 +80,27 @@ public class MaterialService {
         return MaterialView.from(find(id));
     }
 
+    @Transactional
     public MaterialView rename(Long id, String title) {
-        if (title == null || title.isBlank() || title.trim().length() > 255) {
+        if (title == null || title.isBlank() || title.strip().length() > 255) {
             throw new RequestValidationException("Title must be between 1 and 255 characters.");
         }
-        Material m = find(id);
-        m.setTitle(title.trim());
+        Material m = materialRepository.findForUpdateById(id)
+                .orElseThrow(() -> new NoSuchElementException("Material not found."));
+        m.setTitle(title.strip());
         return MaterialView.from(materialRepository.save(m));
     }
 
     // FR-38: remove the file, its chunks, its progress records and the sources pointing to it.
     @Transactional
     public void delete(Long id) {
-        Material m = materialRepository.findForDeletionById(id)
+        Material m = materialRepository.findForUpdateById(id)
                 .orElseThrow(() -> new NoSuchElementException("Material not found."));
+        files.stageDeletion(m);
         sourceRepository.deleteAll(sourceRepository.findByMaterialId(id));
         progressRepository.deleteAll(progressRepository.findByMaterialId(id));
         chunkRepository.deleteByMaterialId(id);
         materialRepository.delete(m);
-        deleteFile(m.getFileReference());
     }
 
     private Material find(Long id) {
@@ -129,28 +125,5 @@ public class MaterialService {
             }
         }
         chunkRepository.saveAll(chunks);
-    }
-
-    // The stored name is random, so the uploaded file name can never break out of the folder.
-    private Path store(byte[] bytes, String type) {
-        try {
-            Path dir = Path.of(storageDir).toAbsolutePath();
-            Files.createDirectories(dir);
-            Path target = dir.resolve(UUID.randomUUID() + "." + type);
-            Files.write(target, bytes);
-            return target;
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not store the file.", e);
-        }
-    }
-
-    private void deleteFile(String reference) {
-        try {
-            if (reference != null) {
-                Files.deleteIfExists(Path.of(reference));
-            }
-        } catch (IOException ignored) {
-            // The database rows are already gone; a leftover file is harmless.
-        }
     }
 }

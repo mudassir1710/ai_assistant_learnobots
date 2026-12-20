@@ -15,5 +15,8 @@ public interface MaterialRepository extends JpaRepository<Material, Long> {
     Optional<Material> findForChatById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Material> findForDeletionById(Long id);
+    Optional<Material> findForUpdateById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Material> findForDeletionByCourseId(Long courseId);
 }

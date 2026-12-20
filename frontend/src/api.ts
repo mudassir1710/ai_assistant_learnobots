@@ -198,6 +198,16 @@ export const adminListMaterials = (
     key
   )
 
+export const adminRenameMaterial = (key: string, id: number, title: string) =>
+  request<Material>(
+    `/api/admin/materials/${id}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ title: title.trim() }),
+    },
+    key
+  )
+
 export const adminDeleteMaterial = (
   key: string,
   id: number
@@ -208,32 +218,39 @@ export const adminDeleteMaterial = (
     key
   )
 
-export function adminUploadMaterial(
-  key: string,
-  courseId: number,
-  file: File,
-  title: string
-) {
+export function materialFileError(file: File): ApiError | null {
   if (!/\.(pdf|txt)$/i.test(file.name)) {
-    throw new ApiError(
+    return new ApiError(
       'Only PDF and TXT files are supported.',
       400
     )
   }
 
   if (file.size === 0) {
-    throw new ApiError(
+    return new ApiError(
       'The selected file is empty.',
       400
     )
   }
 
   if (file.size > 10 * 1024 * 1024) {
-    throw new ApiError(
-      'File size must not exceed 10 MB.',
+    return new ApiError(
+      'File size must not exceed 10 MB (10,485,760 bytes).',
       413
     )
   }
+
+  return null
+}
+
+export function adminUploadMaterial(
+  key: string,
+  courseId: number,
+  file: File,
+  title: string
+) {
+  const error = materialFileError(file)
+  if (error) throw error
 
   const form = new FormData()
 
