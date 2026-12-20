@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   adminDeleteLearner, adminGetLearner, adminListCourses, adminListLearners, adminRenameMaterial,
   adminSaveLearner, adminUploadMaterial, getChatMessages, getChatSessions, getCourses,
-  getLearners, getProgress, sendChat, updateProgress,
+  getDashboard, getLearners, getProgress, sendChat, updateProgress,
 } from './api'
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -16,6 +16,32 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('Learner dashboard', () => {
+  it('reads a fresh, scoped dashboard without an administrator key or chat credentials', async () => {
+    const before = { learnerId: 7, overall: { completed: 0 } }
+    const after = { learnerId: 7, overall: { completed: 1 } }
+    fetchMock.mockResolvedValueOnce(Response.json(before)).mockResolvedValueOnce(Response.json(after))
+    await expect(getDashboard(7)).resolves.toEqual(before)
+    await expect(getDashboard(7)).resolves.toEqual(after)
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(String(url)).toMatch(/\/api\/learners\/7\/dashboard$/)
+      expect(new Headers(init?.headers).has('X-Admin-Key')).toBe(false)
+      expect(init?.credentials).toBeUndefined()
+    }
+  })
+
+  it('rejects a response for another learner', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ learnerId: 9 }))
+    await expect(getDashboard(7)).rejects.toThrow('did not match the selected learner')
+  })
+
+  it.each([404, 500])('reports %i without silently substituting another profile', async (status) => {
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status }))
+    await expect(getDashboard(7)).rejects.toMatchObject({ status })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('Browser chat ownership', () => {
