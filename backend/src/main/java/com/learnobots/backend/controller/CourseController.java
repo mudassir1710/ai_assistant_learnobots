@@ -23,10 +23,4 @@ public class CourseController {
     public List<Course> getAllCourses() {
         return courseRepository.findAll();
     }
-
-@PostMapping
-public Course createCourse(@RequestBody Course course) {
-    return courseRepository.save(course);
-}
-
 }

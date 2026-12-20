@@ -1,0 +1,142 @@
+package com.learnobots.backend;
+
+import com.learnobots.backend.config.WebConfig;
+import com.learnobots.backend.controller.AdminCourseController;
+import com.learnobots.backend.controller.CourseController;
+import com.learnobots.backend.entity.Course;
+import com.learnobots.backend.repository.*;
+import com.learnobots.backend.security.AdminKeyInterceptor;
+import com.learnobots.backend.service.CourseAdminService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringJUnitWebConfig(CourseAuthorizationTest.MvcConfig.class)
+@TestPropertySource(properties = "admin.api.key=synthetic-test-only")
+class CourseAuthorizationTest {
+    @Configuration
+    @EnableWebMvc
+    @Import({WebConfig.class, AdminKeyInterceptor.class, CourseController.class,
+            AdminCourseController.class, CourseAdminService.class})
+    static class MvcConfig {}
+
+    private static final String ADMIN = "/api/admin/courses";
+    private static final String HEADER = "X-Admin-Key";
+    private static final String KEY = "synthetic-test-only";
+    private static final String INPUT = """
+            {"title":" New ","description":"Updated"}
+            """;
+
+    @MockitoBean CourseRepository courses;
+    @MockitoBean MaterialRepository materials;
+    @MockitoBean MaterialChunkRepository chunks;
+    @MockitoBean ProgressRepository progress;
+    @MockitoBean ChatSessionRepository sessions;
+    @MockitoBean ChatMessageRepository messages;
+    @MockitoBean MessageSourceRepository sources;
+
+    private MockMvc mvc;
+    private final Course stored = new Course("Original", "Initial");
+
+    @BeforeEach
+    void setUp(WebApplicationContext context) {
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        when(courses.findAll()).thenReturn(List.of(stored));
+        when(courses.findById(1L)).thenReturn(Optional.of(stored));
+        when(courses.existsById(1L)).thenReturn(true);
+        when(courses.save(any(Course.class))).thenAnswer(call -> call.getArgument(0));
+    }
+
+    @Test
+    void publicList() throws Exception {
+        mvc.perform(get("/api/courses")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("Original"));
+    }
+
+    @Test
+    void publicPostRemoved() throws Exception {
+        mvc.perform(post("/api/courses").contentType("application/json").content(INPUT))
+                .andExpect(status().isMethodNotAllowed());
+        assertUntouched();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "incorrect")
+    void rejectAdminRequests(String key) throws Exception {
+        for (MockHttpServletRequestBuilder request : List.of(
+                post(ADMIN).contentType("application/json").content(INPUT),
+                put(ADMIN + "/1").contentType("application/json").content(INPUT),
+                delete(ADMIN + "/1"), get(ADMIN), get(ADMIN + "/1"))) {
+            if (key != null) {
+                request.header(HEADER, key);
+            }
+            mvc.perform(request).andExpect(status().isUnauthorized());
+            assertUntouched();
+        }
+    }
+
+    private void assertUntouched() {
+        verifyNoInteractions(courses, materials, chunks, progress, sessions, messages, sources);
+        assertEquals("Original", stored.getTitle());
+        assertEquals("Initial", stored.getDescription());
+    }
+
+    @Test
+    void adminReads() throws Exception {
+        mvc.perform(get(ADMIN).header(HEADER, KEY)).andExpect(status().isOk());
+        mvc.perform(get(ADMIN + "/1").header(HEADER, KEY)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Original"));
+    }
+
+    @Test
+    void adminCreate() throws Exception {
+        mvc.perform(post(ADMIN).header(HEADER, KEY).contentType("application/json").content(INPUT))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.title").value("New"));
+        verify(courses).save(any(Course.class));
+    }
+
+    @Test
+    void blankTitle() throws Exception {
+        mvc.perform(post(ADMIN).header(HEADER, KEY).contentType("application/json")
+                        .content("{\"title\":\" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Title must not be empty."));
+        assertUntouched();
+    }
+
+    @Test
+    void adminUpdate() throws Exception {
+        mvc.perform(put(ADMIN + "/1").header(HEADER, KEY).contentType("application/json").content(INPUT))
+                .andExpect(status().isOk());
+        verify(courses).save(same(stored));
+        assertEquals("New", stored.getTitle());
+        assertEquals("Updated", stored.getDescription());
+    }
+
+    @Test
+    void adminDelete() throws Exception {
+        mvc.perform(delete(ADMIN + "/1").header(HEADER, KEY)).andExpect(status().isNoContent());
+        verify(courses).deleteById(1L);
+    }
+}
