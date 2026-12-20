@@ -2,7 +2,7 @@
 
 20 December 2026 · `integration/five-hour-sprint` · Local commits only
 
-**Recommendations and the learner dashboard passed offline, simulated browser and isolated MySQL checks.** Phase 5 awaits independent review.
+**Phase 5 accepted after offline, simulated browser and isolated MySQL verification.** The acceptance decision preceded Phase 6.
 
 ## Baseline and checkpoints
 

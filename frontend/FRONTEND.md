@@ -62,13 +62,13 @@ and receive AI-generated answers with source references.
 
 ## Running the Frontend
 
-Install dependencies:
+For a new, approved installation from the lockfile, use Windows PowerShell in the frontend directory.
 
-    npm install
+    npm.cmd ci --no-audit --no-fund
 
 Start the development server:
 
-    npm run dev
+    npm.cmd run dev
 
 Open:
 
@@ -86,7 +86,8 @@ The frontend uses Vitest for unit testing.
 
 Run the tests:
 
-    npm test
+    npm.cmd test
+    npm.cmd run lint
 
 Test coverage includes:
 
@@ -101,13 +102,13 @@ Test coverage includes:
 - Admin credential handling, learner CRUD and scoped progress requests.
 - Learner switching, delayed history results and isolation from the anonymous cache.
 
-The Phase 4 run passed 48 tests in four files with zero failures.
+Dashboard tests also cover saved progress, recommendation rendering, empty and completed catalogs, wrong learner responses and safe API errors. See the [acceptance report](../LearnOBot_Final_Acceptance_Report.md) for the current results.
 
 ## Production Build
 
 Run:
 
-    npm run build
+    npm.cmd run build
 
 The production build generates optimized frontend
 files in the dist directory.
@@ -119,6 +120,7 @@ files in the dist directory.
 - Material uploads accept PDF and TXT files.
 - Empty files are rejected.
 - Maximum upload size is 10 MB.
+- A saved material with `indexingFailed=true` stays visible. Admin and Learn show that it is not searchable. A database failure still rolls back the upload.
 - Chat input is limited to 2000 characters.
 - Backend error responses are displayed to users.
 
@@ -140,10 +142,7 @@ Frontend improvements were developed on:
 
     fatima/frontend
 
-Changes are tracked through Git commits and pushed
-to the shared GitHub repository.
-
-Integration into the main branch requires team review.
+The integrated version is on the local `integration/five-hour-sprint` branch. Publication and merging require separate approval.
 
 ## Conclusion
 
