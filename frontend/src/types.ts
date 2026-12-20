@@ -39,6 +39,7 @@ export interface ChatMsg {
 export interface Conversation {
   id: string
   sessionId: number | null
+  readOnly?: boolean
   courseId: number
   title: string
   updatedAt: number

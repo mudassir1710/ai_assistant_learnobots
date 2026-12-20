@@ -6,10 +6,15 @@ import com.learnobots.backend.entity.ChatMessage;
 import com.learnobots.backend.entity.ChatSession;
 import com.learnobots.backend.entity.MessageSource;
 import com.learnobots.backend.repository.*;
+import com.learnobots.backend.security.ChatOwnership.Owner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -20,6 +25,7 @@ import static org.mockito.Mockito.*;
 
 class ChatServiceTest {
 
+    private final Owner owner = new Owner(new byte[32], Instant.now().plusSeconds(3600));
     private GroqService groq;
     private CourseRepository courses;
     private CourseRetriever retriever;
@@ -53,14 +59,14 @@ class ChatServiceTest {
     @Test
     void blankMessageIsRejected() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.chat(new ChatRequest(1L, "   ", null, null)));
+                () -> service.chat(new ChatRequest(1L, "   ", null, null), owner));
     }
 
     @Test
     void unknownCourseIsRejected() {
         when(courses.existsById(99L)).thenReturn(false);
         assertThrows(NoSuchElementException.class,
-                () -> service.chat(new ChatRequest(99L, "Hi", null, null)));
+                () -> service.chat(new ChatRequest(99L, "Hi", null, null), owner));
     }
 
     @Test
@@ -69,8 +75,14 @@ class ChatServiceTest {
         when(retriever.retrieve(1L, "Hi")).thenReturn(List.of());
         when(groq.generateAnswer(isNull(), anyList(), eq("Hi"))).thenReturn("Hello");
 
-        ChatResponse r = service.chat(new ChatRequest(1L, "Hi", null, null));
+        ChatResponse r = service.chat(new ChatRequest(1L, "Hi", null, null), owner);
 
+        var saved = ArgumentCaptor.forClass(ChatSession.class);
+        verify(sessions).save(saved.capture());
+        assertArrayEquals(owner.tokenHash(), saved.getValue().getOwnerTokenHash());
+        assertEquals(owner.expiresAt(), saved.getValue().getOwnerExpiresAt());
+        assertEquals(1L, saved.getValue().getCourseId());
+        assertNull(saved.getValue().getLearnerId());
         assertFalse(r.grounded());
         assertTrue(r.sources().isEmpty());
         assertEquals(5L, r.sessionId());
@@ -84,7 +96,7 @@ class ChatServiceTest {
                 List.of(new RetrievedPassage(7L, "Python Notes", 3, "for loops repeat")));
         when(groq.generateAnswer(anyString(), anyList(), eq("loops"))).thenReturn("Answer");
 
-        ChatResponse r = service.chat(new ChatRequest(1L, "loops", null, null));
+        ChatResponse r = service.chat(new ChatRequest(1L, "loops", null, null), owner);
 
         assertTrue(r.grounded());
         assertEquals(1, r.sources().size());
@@ -92,20 +104,65 @@ class ChatServiceTest {
         verify(sources).save(any(MessageSource.class));
     }
 
-    @Test
-    void sessionOfAnotherLearnerIsForbidden() {
-        when(courses.existsById(1L)).thenReturn(true);
-        when(learners.existsById(2L)).thenReturn(true);
+    private ChatSession existingSession(Long learnerId) {
         ChatSession existing = new ChatSession();
         existing.setCourseId(1L);
-        existing.setLearnerId(9L);
+        existing.setLearnerId(learnerId);
+        existing.setOwnership(owner.tokenHash(), owner.expiresAt());
         ReflectionTestUtils.setField(existing, "id", 7L);
         when(sessions.findById(7L)).thenReturn(Optional.of(existing));
-
-        assertThrows(ForbiddenException.class,
-                () -> service.chat(new ChatRequest(1L, "Hi", 7L, 2L)));
+        return existing;
     }
-        @Test
+
+    @ParameterizedTest
+    @CsvSource({"9,2,1", "9,,1", ",2,1", ",,2", "9,9,2"})
+    void cannotChangeLearnerOrCourse(Long stored, Long supplied, Long course) {
+        existingSession(stored);
+        assertThrows(ForbiddenException.class,
+                () -> service.chat(new ChatRequest(course, "Hi", 7L, supplied), owner));
+        verifyNoInteractions(courses, learners);
+        assertNoChatWork();
+    }
+
+    @Test
+    void legacyIncompleteAndExpiredRowsStayInaccessibleEvenWithAnActiveCookie() {
+        ChatSession existing = existingSession(9L);
+        existing.setOwnership(null, null);
+        assertAccessDenied();
+        existing.setOwnership(owner.tokenHash(), null);
+        assertAccessDenied();
+        existing.setOwnership(null, owner.expiresAt());
+        assertAccessDenied();
+        existing.setOwnership(owner.tokenHash(), Instant.now().minusSeconds(1));
+        assertAccessDenied();
+        existing.setOwnership(owner.tokenHash(), owner.expiresAt());
+        when(sessions.findById(7L)).thenReturn(Optional.empty());
+        assertAccessDenied();
+    }
+
+    private void assertAccessDenied() {
+        assertThrows(ForbiddenException.class,
+                () -> service.chat(new ChatRequest(1L, "Hi", 7L, 9L), owner));
+        assertThrows(ForbiddenException.class, () -> service.getMessages(7L, 9L, owner));
+        assertNoChatWork();
+    }
+
+    private void assertNoChatWork() {
+        verifyNoInteractions(messages, retriever, groq, sources);
+        verify(sessions, never()).save(any());
+    }
+
+    @Test
+    void failedGenerationLeavesNoEmptySession() {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(groq.generateAnswer(isNull(), anyList(), eq("Hi")))
+                .thenThrow(new IllegalStateException("Offline"));
+        assertThrows(IllegalStateException.class,
+                () -> service.chat(new ChatRequest(1L, "Hi", null, null), owner));
+        verifyNoInteractions(sessions, messages, sources);
+    }
+
+    @Test
     void notFoundMarkerFallsBackToGeneralAnswer() {
         when(courses.existsById(1L)).thenReturn(true);
         when(retriever.retrieve(1L, "overview")).thenReturn(
@@ -115,10 +172,11 @@ class ChatServiceTest {
         when(groq.generateAnswer(isNull(), anyList(), eq("overview")))
                 .thenReturn("A general answer");
 
-        ChatResponse r = service.chat(new ChatRequest(1L, "overview", null, null));
+        ChatResponse r = service.chat(new ChatRequest(1L, "overview", null, null), owner);
 
         assertFalse(r.grounded());
         assertTrue(r.sources().isEmpty());
         assertEquals("A general answer", r.answer());
+        verifyNoInteractions(sources);
     }
 }

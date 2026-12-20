@@ -141,6 +141,7 @@ export const getCourseMaterials = (courseId: number) =>
 export const sendChat = (payload: ChatPayload) =>
   request<ChatReply>('/api/chat', {
     method: 'POST',
+    credentials: 'include',
     body: JSON.stringify(payload),
   })
 

@@ -13,18 +13,23 @@ import com.learnobots.backend.repository.ChatSessionRepository;
 import com.learnobots.backend.repository.CourseRepository;
 import com.learnobots.backend.repository.LearnerRepository;
 import com.learnobots.backend.repository.MessageSourceRepository;
+import com.learnobots.backend.security.ChatOwnership;
+import com.learnobots.backend.security.ChatOwnership.Owner;
 import org.springframework.stereotype.Service;
 
+import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 
 @Service
 public class ChatService {
 
     private static final int MAX_MESSAGE_LENGTH = 2000;
-        private static final String NOT_FOUND_MARKER = "[[NOT_FOUND]]";
+    private static final String NOT_FOUND_MARKER = "[[NOT_FOUND]]";
     private final GroqService groqService;
     private final CourseRepository courseRepository;
     private final CourseRetriever courseRetriever;
@@ -49,11 +54,11 @@ public class ChatService {
         this.sourceRepository = sourceRepository;
     }
 
-    public ChatResponse chat(ChatRequest request) {
-
+    public ChatResponse chat(ChatRequest request, Owner owner) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required.");
         }
+        requireActive(owner);
 
         String message = request.message();
         if (message == null || message.isBlank()) {
@@ -69,27 +74,22 @@ public class ChatService {
         if (courseId == null) {
             throw new IllegalArgumentException("courseId is required.");
         }
+        Long learnerId = request.learnerId();
+        ChatSession session = null;
+        if (request.sessionId() != null) {
+            session = ownedSession(request.sessionId(), learnerId, owner);
+            if (!courseId.equals(session.getCourseId())) throw ChatOwnership.denied();
+        }
+
         if (!courseRepository.existsById(courseId)) {
             throw new NoSuchElementException("Course not found.");
         }
 
-        Long learnerId = request.learnerId();
         if (learnerId != null && !learnerRepository.existsById(learnerId)) {
             throw new NoSuchElementException("Learner not found.");
         }
 
-        // Existing session: check it, then load recent messages as context.
-        ChatSession session = null;
-        List<ChatTurn> history = List.of();
-        if (request.sessionId() != null) {
-            session = sessionRepository.findById(request.sessionId())
-                    .orElseThrow(() -> new NoSuchElementException("Session not found."));
-            if (!courseId.equals(session.getCourseId())) {
-                throw new IllegalArgumentException("Session belongs to a different course.");
-            }
-            checkOwner(session, learnerId);
-            history = loadHistory(session.getId());
-        }
+        List<ChatTurn> history = session == null ? List.of() : loadHistory(session.getId());
 
         List<RetrievedPassage> passages = courseRetriever.retrieve(courseId, message);
 
@@ -119,6 +119,7 @@ public class ChatService {
             session = new ChatSession();
             session.setCourseId(courseId);
             session.setLearnerId(learnerId);
+            session.setOwnership(owner.tokenHash(), owner.expiresAt());
             session = sessionRepository.save(session);
         }
         saveMessage(session.getId(), "student", message, false);
@@ -134,32 +135,43 @@ public class ChatService {
         return new ChatResponse(session.getId(), answer, grounded, sources);
     }
 
-    public List<SessionSummary> getSessions(Long learnerId) {
+    public List<SessionSummary> getSessions(Long learnerId, Owner owner) {
+        requireActive(owner);
         if (learnerId == null) {
             throw new IllegalArgumentException("learnerId is required.");
         }
-        return sessionRepository.findByLearnerIdOrderByIdDesc(learnerId).stream()
+        return sessionRepository.findByLearnerIdAndOwnerTokenHashAndOwnerExpiresAtAfterOrderByIdDesc(
+                        learnerId, owner.tokenHash(), Instant.now()).stream()
                 .map(s -> new SessionSummary(s.getId(), s.getCourseId(), s.getCreatedAt()))
                 .toList();
     }
 
-    public List<MessageView> getMessages(Long sessionId, Long learnerId) {
-        ChatSession session = sessionRepository.findById(sessionId)
-                .orElseThrow(() -> new NoSuchElementException("Session not found."));
-        if (session.getLearnerId() == null) {
-            throw new ForbiddenException("This session is not available through the history API.");
-        }
-        checkOwner(session, learnerId);
+    public List<MessageView> getMessages(Long sessionId, Long learnerId, Owner owner) {
+        requireActive(owner);
+        if (learnerId == null) throw ChatOwnership.denied();
+        ownedSession(sessionId, learnerId, owner);
         return messageRepository.findBySessionIdOrderByIdAsc(sessionId).stream()
                 .map(m -> new MessageView(m.getId(), m.getRole(), m.getContent(),
                         m.isGrounded(), m.getCreatedAt()))
                 .toList();
     }
 
-    private void checkOwner(ChatSession session, Long learnerId) {
-        if (session.getLearnerId() != null && !session.getLearnerId().equals(learnerId)) {
-            throw new ForbiddenException("This session belongs to another learner.");
+    private static void requireActive(Owner owner) {
+        if (owner == null || owner.tokenHash() == null || owner.expiresAt() == null
+                || !owner.expiresAt().isAfter(Instant.now())) {
+            throw ChatOwnership.denied();
         }
+    }
+
+    private ChatSession ownedSession(Long sessionId, Long learnerId, Owner owner) {
+        ChatSession session = sessionRepository.findById(sessionId).orElseThrow(ChatOwnership::denied);
+        if (session.getOwnerTokenHash() == null || session.getOwnerExpiresAt() == null
+                || !session.getOwnerExpiresAt().isAfter(Instant.now())
+                || !MessageDigest.isEqual(session.getOwnerTokenHash(), owner.tokenHash())
+                || !Objects.equals(session.getLearnerId(), learnerId)) {
+            throw ChatOwnership.denied();
+        }
+        return session;
     }
 
     private List<ChatTurn> loadHistory(Long sessionId) {

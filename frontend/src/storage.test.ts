@@ -62,6 +62,17 @@ describe('Conversation storage', () => {
       .toEqual([conversation])
   })
 
+  it('keeps a denied chat readable after refresh with its original session ID', () => {
+    const cached: Conversation = {
+      ...conversation,
+      sessionId: 42,
+      readOnly: true,
+      messages: [{ id: '1', role: 'assistant', content: 'Saved reply' }],
+    }
+    saveConversations([cached])
+    expect(loadConversations()).toEqual([cached])
+  })
+
   it('handles corrupted storage data', () => {
     storage.set(
       'learnobots.conversations.v1',

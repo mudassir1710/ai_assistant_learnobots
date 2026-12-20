@@ -4,10 +4,15 @@ import com.learnobots.backend.dto.ChatRequest;
 import com.learnobots.backend.dto.ChatResponse;
 import com.learnobots.backend.dto.MessageView;
 import com.learnobots.backend.dto.SessionSummary;
+import com.learnobots.backend.security.ChatOwnership;
 import com.learnobots.backend.service.AiRateLimitException;
 import com.learnobots.backend.service.ChatService;
 import com.learnobots.backend.service.ForbiddenException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.slf4j.Logger;
@@ -16,32 +21,43 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = ChatOwnership.DEV_ORIGIN, allowCredentials = "true",
+        allowedHeaders = HttpHeaders.CONTENT_TYPE)
 @RestController
 @RequestMapping("/api/chat")
 public class ChatController {
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
     private final ChatService chatService;
+    private final ChatOwnership ownership;
 
-    public ChatController(ChatService chatService) {
+    public ChatController(ChatService chatService, ChatOwnership ownership) {
         this.chatService = chatService;
+        this.ownership = ownership;
     }
 
-    @PostMapping
-    public ChatResponse chat(@RequestBody ChatRequest request) {
-        return chatService.chat(request);
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ChatResponse> chat(@RequestBody ChatRequest request, HttpServletRequest http) {
+        HttpHeaders headers = new HttpHeaders();
+        var owner = ownership.forPost(http, request.sessionId() == null, headers);
+        ChatResponse reply = chatService.chat(request, owner);
+        // Do not send a new cookie if validation, generation or persistence failed.
+        return ResponseEntity.ok().headers(headers).cacheControl(CacheControl.noStore()).body(reply);
     }
 
     @GetMapping("/sessions")
-    public List<SessionSummary> sessions(@RequestParam("learnerId") Long learnerId) {
-        return chatService.getSessions(learnerId);
+    public ResponseEntity<List<SessionSummary>> sessions(
+            @RequestParam("learnerId") Long learnerId, HttpServletRequest http) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(chatService.getSessions(learnerId, ownership.requireOwner(http)));
     }
 
     @GetMapping("/sessions/{sessionId}/messages")
-    public List<MessageView> messages(
+    public ResponseEntity<List<MessageView>> messages(
             @PathVariable("sessionId") Long sessionId,
-            @RequestParam(value = "learnerId", required = false) Long learnerId) {
-        return chatService.getMessages(sessionId, learnerId);
+            @RequestParam(value = "learnerId", required = false) Long learnerId,
+            HttpServletRequest http) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(chatService.getMessages(sessionId, learnerId, ownership.requireOwner(http)));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

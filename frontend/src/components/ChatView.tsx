@@ -5,7 +5,7 @@ import { Icon } from './Icons'
 import { Message } from './Message'
 import { Sidebar } from './Sidebar'
 import { SourcesPanel } from './SourcesPanel'
-import { getCourseMaterials, getCourses, sendChat } from '../api'
+import { ApiError, getCourseMaterials, getCourses, sendChat } from '../api'
 import { messageOf, uid } from '../lib/format'
 import { loadConversations, saveConversations } from '../storage'
 import type { ChatMsg, Conversation, Course, Material } from '../types'
@@ -150,7 +150,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
   }
 
   async function send(text: string) {
-    if (courseId === null || sending) return
+    if (courseId === null || sending || active?.readOnly) return
 
     const clean = text.trim()
     if (!clean) return
@@ -230,10 +230,13 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
       setPanelMsgId(botMsg.id)
       setHighlightKey(null)
     } catch (e) {
+      const denied = sessionId !== null && e instanceof ApiError && e.status === 403
       const errMsg: ChatMsg = {
         id: uid(),
         role: 'assistant',
-        content: messageOf(e),
+        content: denied
+          ? 'This chat can no longer be continued in this browser. Your saved copy is still available.'
+          : messageOf(e),
         isError: true,
       }
 
@@ -242,6 +245,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
           c.id === targetId
             ? {
                 ...c,
+                readOnly: denied,
                 messages: [...c.messages, errMsg],
               }
             : c
@@ -335,7 +339,15 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
           </div>
         </div>
 
-        {course && (
+        {course && active?.readOnly && (
+          <div className="composer">
+            <button type="button" className="btn btn--primary" onClick={newChat}>
+              Start a new chat
+            </button>
+          </div>
+        )}
+
+        {course && !active?.readOnly && (
           <Composer
             disabled={sending}
             placeholder={`Ask a question about ${course.title}`}
