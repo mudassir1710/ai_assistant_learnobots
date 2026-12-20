@@ -6,6 +6,9 @@ import com.learnobots.backend.controller.AdminLearnerController;
 import com.learnobots.backend.controller.ApiExceptionHandler;
 import com.learnobots.backend.controller.LearnerController;
 import com.learnobots.backend.controller.ProgressController;
+import com.learnobots.backend.controller.DashboardController;
+import com.learnobots.backend.service.RecommendationService;
+import com.learnobots.backend.dto.StudyRow;
 import com.learnobots.backend.service.ProgressService;
 import com.learnobots.backend.dto.LearnerOption;
 import com.learnobots.backend.entity.*;
@@ -47,7 +50,7 @@ class LearnerApiTest {
     @EnableWebMvc
     @Import({FrontendOrigins.class, WebConfig.class, AdminKeyInterceptor.class, ApiExceptionHandler.class,
             AdminLearnerController.class, LearnerController.class, LearnerService.class,
-            ProgressController.class, ProgressService.class})
+            ProgressController.class, ProgressService.class, DashboardController.class, RecommendationService.class})
     static class MvcConfig {}
 
     private static final String API = "/api/admin/learners";
@@ -159,6 +162,37 @@ class LearnerApiTest {
         for (var request : List.of(get(unknown), put(unknown).contentType("application/json").content(INPUT), delete(unknown))) {
             mvc.perform(request.header(KEY, "synthetic")).andExpect(status().isNotFound());
         }
+        verifyNoInteractions(sessions, progress, messages, sources);
+    }
+
+    @Test
+    void learnerDashboardAndRecommendationsExposeOnlyPublicStudyData() throws Exception {
+        when(learners.existsById(7L)).thenReturn(true);
+        when(courses.findStudyRows(7L)).thenReturn(List.of(new StudyRow(2L, "Intro", 5L, "Notes", null)));
+        String origin = "http://localhost:5173";
+        String base = "/api/learners/7/";
+        mvc.perform(get(base + "dashboard").header("Origin", origin))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"))
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.learnerId").value(7))
+                .andExpect(jsonPath("$.overall.notStarted").value(1))
+                .andExpect(jsonPath("$.courses[0].courseTitle").value("Intro"))
+                .andExpect(jsonPath("$.recommendations[0].materialId").value(5));
+        mvc.perform(get(base + "recommendations").header("Origin", origin))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(content().json("""
+                        [{"materialId":5,"materialTitle":"Notes","courseId":2,"courseTitle":"Intro"}]
+                        """, org.springframework.test.json.JsonCompareMode.STRICT));
+        for (var route : List.of("dashboard", "recommendations")) {
+            mvc.perform(get("/api/learners/99/" + route)).andExpect(status().isNotFound());
+            mvc.perform(get(base + route).header("Origin", "https://untrusted.invalid"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(base + route)).andExpect(status().isMethodNotAllowed());
+        }
+        verify(learners, never()).findById(any());
         verifyNoInteractions(sessions, progress, messages, sources);
     }
 
