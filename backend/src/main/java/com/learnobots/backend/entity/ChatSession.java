@@ -14,7 +14,7 @@ public class ChatSession {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Can be null until learners are used by the frontend.
+    // Null identifies an anonymous session. Never attach a learner retroactively.
     private Long learnerId;
 
     @Column(nullable = false)

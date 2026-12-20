@@ -17,6 +17,7 @@ public interface ChatSessionRepository extends JpaRepository<ChatSession, Long> 
     List<ChatSession> findByLearnerIdAndOwnerTokenHashAndOwnerExpiresAtAfterOrderByIdDesc(
             Long learnerId, byte[] tokenHash, Instant now);
 
+    List<ChatSession> findByLearnerId(Long learnerId);
     List<ChatSession> findByCourseId(Long courseId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

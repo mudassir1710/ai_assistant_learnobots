@@ -92,6 +92,7 @@ class OfflineChatServer {
         @Bean LearnerRepository learners() {
             var learners = mock(LearnerRepository.class);
             when(learners.existsById(9L)).thenReturn(true);
+            when(learners.findForShareById(9L)).thenReturn(Optional.of(new com.learnobots.backend.entity.Learner()));
             return learners;
         }
 

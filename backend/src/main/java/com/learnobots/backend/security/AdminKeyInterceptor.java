@@ -27,6 +27,7 @@ public class AdminKeyInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        response.setHeader("Cache-Control", "no-store");
         String given = request.getHeader("X-Admin-Key");
         boolean ok = expected.length > 0
                 && given != null

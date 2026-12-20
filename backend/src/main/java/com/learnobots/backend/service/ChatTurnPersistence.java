@@ -59,7 +59,10 @@ public class ChatTurnPersistence {
         Long courseId = request.courseId();
         // Course and material deletion take exclusive locks before enumerating dependent rows.
         courses.findForShareById(courseId).orElseThrow(() -> new NoSuchElementException("Course not found."));
-        requireLearner(request.learnerId());
+        // Hold the learner through the write so a concurrent deletion cannot miss this turn.
+        if (request.learnerId() != null && learners.findForShareById(request.learnerId()).isEmpty()) {
+            throw new NoSuchElementException("Learner not found.");
+        }
         ChatSession session;
         if (request.sessionId() == null) {
             requireActive(owner);

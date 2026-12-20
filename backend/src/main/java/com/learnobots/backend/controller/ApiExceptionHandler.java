@@ -2,6 +2,7 @@ package com.learnobots.backend.controller;
 
 import com.learnobots.backend.service.AiRateLimitException;
 import com.learnobots.backend.service.AiUnavailableException;
+import com.learnobots.backend.service.DuplicateLearnerEmailException;
 import com.learnobots.backend.service.ForbiddenException;
 import com.learnobots.backend.service.RequestValidationException;
 import org.slf4j.Logger;
@@ -22,6 +23,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(RequestValidationException.class)
     ResponseEntity<Object> invalid(RequestValidationException e) {
         return error(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateLearnerEmailException.class)
+    ResponseEntity<Object> duplicateEmail() {
+        return error(HttpStatus.CONFLICT, "A learner with that email already exists.");
     }
 
     @ExceptionHandler(NoSuchElementException.class)

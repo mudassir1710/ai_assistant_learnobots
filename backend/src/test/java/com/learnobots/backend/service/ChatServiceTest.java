@@ -262,10 +262,12 @@ class ChatServiceTest {
     @Test
     void missingCourseOrLearnerAfterGenerationPreventsNewSession() {
         when(courses.existsById(1L)).thenReturn(true);
-        when(learners.existsById(9L)).thenReturn(true, false);
+        when(learners.existsById(9L)).thenReturn(true);
+        when(learners.findForShareById(9L)).thenReturn(Optional.empty());
         when(groq.generateAnswer(isNull(), anyList(), eq("Hi"))).thenReturn("Answer");
         assertThrows(NoSuchElementException.class,
                 () -> service.chat(new ChatRequest(1L, "Hi", null, 9L), owner));
+        verify(learners).findForShareById(9L);
 
         when(courses.findForShareById(1L)).thenReturn(Optional.empty());
         assertThrows(NoSuchElementException.class,
