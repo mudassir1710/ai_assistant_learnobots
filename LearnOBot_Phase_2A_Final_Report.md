@@ -1,7 +1,7 @@
 # LearnOBot Phase 2A | Course administration security
 
 Branch `fix/phase-2a-course-authorization` started clean at `5d916b03fe8ec7ab714ef2eef4175733c82ed3f0`.
-The local commit containing this report includes the correction and tests. From the project root, identify that commit and inspect the final checkout with:
+Commit `7b421435d4cb8b8735760582e9acc974f3ca9fe2` contains the production correction and original tests. Run these commands from the project root to identify the test isolation follow-up and inspect the cumulative changes.
 
 ```powershell
 git log -1 --format=%H -- LearnOBot_Phase_2A_Final_Report.md
@@ -38,7 +38,15 @@ No approved SRS document was available in the repository. These mappings use the
 - FR-33 confines course writes to routes protected by the existing X-Admin-Key interceptor.
 - FR-34 retains runtime ADMIN_API_KEY binding via admin.api.key. An empty expected key cannot authorize requests. Tests supply only a synthetic property.
 
-## Verification on Windows
+## MVC test isolation follow-up
+
+Changed only the import and annotation on `CourseAuthorizationTest.MvcConfig` from `@Configuration` to Spring Boot's `@TestConfiguration`. The explicit `@SpringJUnitWebConfig(CourseAuthorizationTest.MvcConfig.class)` still loads the configuration for this test. All nine scenarios and assertions are unchanged.
+
+The application uses the default `@SpringBootApplication` scan. A direct check of Spring Boot's `TestTypeExcludeFilter` against compiled class metadata excluded the nested test `MvcConfig` and kept production `WebConfig` eligible for scanning (exit 0).
+
+The offline Maven rerun selected only `CourseAuthorizationTest`. All 9 passed with 0 failures, 0 errors and 0 skipped (exit 0). No full application context was started and no MySQL connection was made. Isolated database integration remains pending.
+
+## Original verification on Windows
 
 Added `backend/src/test/java/com/learnobots/backend/CourseAuthorizationTest.java`. MvcConfig and setUp load real Spring MVC routing, WebConfig, interceptor, both course controllers and service with seven mocked repositories. publicList, publicPostRemoved, rejectAdminRequests (missing and wrong keys), adminReads, adminCreate, blankTitle, adminUpdate and adminDelete cover the course contract. assertUntouched checks zero repository interactions and unchanged synthetic fields after rejection. No persistence or cascading database deletion was exercised.
 

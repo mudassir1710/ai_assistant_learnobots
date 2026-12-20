@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitWebConfig(CourseAuthorizationTest.MvcConfig.class)
 @TestPropertySource(properties = "admin.api.key=synthetic-test-only")
 class CourseAuthorizationTest {
-    @Configuration
+    @TestConfiguration
     @EnableWebMvc
     @Import({WebConfig.class, AdminKeyInterceptor.class, CourseController.class,
             AdminCourseController.class, CourseAdminService.class})
