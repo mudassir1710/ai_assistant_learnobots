@@ -1,5 +1,7 @@
 package com.learnobots.backend;
 
+import com.learnobots.backend.config.FrontendOrigins;
+import com.learnobots.backend.controller.ApiExceptionHandler;
 import com.learnobots.backend.config.WebConfig;
 import com.learnobots.backend.controller.AdminCourseController;
 import com.learnobots.backend.controller.CourseController;
@@ -36,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CourseAuthorizationTest {
     @TestConfiguration
     @EnableWebMvc
-    @Import({WebConfig.class, AdminKeyInterceptor.class, CourseController.class,
+    @Import({FrontendOrigins.class, ApiExceptionHandler.class, WebConfig.class, AdminKeyInterceptor.class, CourseController.class,
             AdminCourseController.class, CourseAdminService.class})
     static class MvcConfig {}
 

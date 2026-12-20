@@ -93,11 +93,11 @@ public class CourseAdminService {
 
     private void apply(Course c, String title, String description) {
         if (title == null || title.isBlank()) {
-            throw new IllegalArgumentException("Title must not be empty.");
+            throw new RequestValidationException("Title must not be empty.");
         }
         if (title.trim().length() > 255
                 || (description != null && description.length() > 255)) {
-            throw new IllegalArgumentException("Title and description must be at most 255 characters.");
+            throw new RequestValidationException("Title and description must be at most 255 characters.");
         }
         c.setTitle(title.trim());
         c.setDescription(description == null ? "" : description.trim());

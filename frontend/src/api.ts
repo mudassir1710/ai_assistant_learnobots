@@ -4,7 +4,9 @@ const BASE =
   (import.meta.env.VITE_API_URL as string | undefined) ??
   'http://localhost:8080'
 
-const REQUEST_TIMEOUT = 30000
+const REQUEST_TIMEOUT = 30_000
+// Up to two Groq requests (5s connect + 30s read each), plus retrieval and saving.
+const CHAT_TIMEOUT = 2 * (5_000 + 30_000) + 10_000
 
 export class ApiError extends Error {
   status: number
@@ -49,7 +51,7 @@ async function request<T>(
 
   const timeout = window.setTimeout(
     () => controller.abort(),
-    REQUEST_TIMEOUT
+    path === '/api/chat' ? CHAT_TIMEOUT : REQUEST_TIMEOUT
   )
 
   try {
@@ -68,6 +70,7 @@ async function request<T>(
         const data = await res.json()
 
         if (
+          (res.status === 400 || res.status === 403) &&
           data &&
           typeof data.error === 'string' &&
           data.error.trim()

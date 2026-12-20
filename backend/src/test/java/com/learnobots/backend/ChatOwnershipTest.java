@@ -1,5 +1,6 @@
 package com.learnobots.backend;
 
+import com.learnobots.backend.config.FrontendOrigins;
 import com.learnobots.backend.entity.ChatSession;
 import com.learnobots.backend.repository.ChatMessageRepository;
 import com.learnobots.backend.repository.ChatSessionRepository;
@@ -271,7 +272,7 @@ class ChatOwnershipTest {
         var local = new MockHttpServletRequest();
         local.addHeader("Origin", ORIGIN);
         assertThrows(ForbiddenException.class,
-                () -> new ChatOwnership(sessions, false).forPost(local, true, new HttpHeaders()));
+                () -> new ChatOwnership(sessions, new FrontendOrigins(ORIGIN), false).forPost(local, true, new HttpHeaders()));
         verifyNoInteractions(sessions);
         assertNoChatWork();
     }

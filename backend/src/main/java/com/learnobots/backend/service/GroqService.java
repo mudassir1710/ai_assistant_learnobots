@@ -1,12 +1,15 @@
 package com.learnobots.backend.service;
 
 import tools.jackson.databind.JsonNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -18,6 +21,10 @@ import java.util.Map;
 @Service
 public class GroqService {
 
+    private static final Logger log = LoggerFactory.getLogger(GroqService.class);
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+
     private static final String DEFAULT_SYSTEM_PROMPT =
             "You are LearnOBots, a friendly programming tutor. "
             + "Explain concepts in simple beginner-friendly language. "
@@ -27,18 +34,26 @@ public class GroqService {
     private final String model;
     private final String apiKey;
 
+    @Autowired
     public GroqService(
             @Value("${groq.api.key:}") String apiKey,
             @Value("${groq.model:openai/gpt-oss-20b}") String model) {
 
+        this(apiKey, model, client());
+    }
+
+    GroqService(String apiKey, String model, RestClient restClient) {
+        this.restClient = restClient;
         this.apiKey = (apiKey == null) ? "" : apiKey.trim();
         this.model = model;
+    }
 
+    private static RestClient client() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofSeconds(30));
+        factory.setConnectTimeout(CONNECT_TIMEOUT);
+        factory.setReadTimeout(READ_TIMEOUT);
 
-        this.restClient = RestClient.builder()
+        return RestClient.builder()
                 .baseUrl("https://api.groq.com/openai/v1")
                 .requestFactory(factory)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -56,7 +71,7 @@ public class GroqService {
     public String generateAnswer(String systemPrompt, List<ChatTurn> history, String userMessage) {
 
         if (apiKey.isBlank()) {
-            throw new IllegalStateException("Groq API key is not configured.");
+            throw unavailable("AI service is not configured.");
         }
 
         String system = (systemPrompt == null || systemPrompt.isBlank())
@@ -84,26 +99,27 @@ public class GroqService {
                     .body(requestBody)
                     .retrieve()
                     .body(JsonNode.class);
-        } catch (HttpClientErrorException.TooManyRequests e) {
-            throw new AiRateLimitException("Groq rate limit reached.");
-        } catch (RestClientException e) {
-            throw new IllegalStateException("Groq request failed.", e);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("Groq request could not be built.", e);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 429) {
+                log.warn("AI provider rate limit reached");
+                throw new AiRateLimitException("Groq rate limit reached.");
+            }
+            throw unavailable("AI provider returned HTTP " + e.getStatusCode().value());
+        } catch (RestClientException | IllegalArgumentException e) {
+            throw unavailable("AI request failed (" + e.getClass().getSimpleName() + ")");
         }
 
-        if (response == null
-                || !response.path("choices").isArray()
-                || response.path("choices").isEmpty()) {
-            throw new IllegalStateException("Groq returned an empty response.");
+        JsonNode content = response == null ? null
+                : response.path("choices").path(0).path("message").path("content");
+        if (content == null || !content.isString() || content.asString().isBlank()) {
+            throw unavailable("AI provider returned no usable answer.");
         }
+        return content.asString();
+    }
 
-        String answer = response.path("choices").get(0)
-                .path("message").path("content").asString();
-
-        if (answer.isBlank()) {
-            throw new IllegalStateException("Groq returned an empty answer.");
-        }
-        return answer;
+    private static AiUnavailableException unavailable(String diagnostic) {
+        // Keep provider bodies, credentials and nested transport errors out of the logs.
+        log.warn("{}", diagnostic);
+        return new AiUnavailableException(diagnostic);
     }
 }

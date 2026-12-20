@@ -54,3 +54,40 @@ describe('Browser chat ownership', () => {
     expect(new Headers(adminRequest?.headers).get('X-Admin-Key')).toBe('synthetic')
   })
 })
+
+describe('API errors and deadlines', () => {
+  it('allows time for a second Groq call while keeping ordinary requests short', async () => {
+    const timer = vi.spyOn(window, 'setTimeout')
+    fetchMock.mockImplementation(async () => Response.json({}))
+    await sendChat(payload)
+    expect(timer).toHaveBeenLastCalledWith(expect.any(Function), 80_000)
+    await getCourses()
+    expect(timer).toHaveBeenLastCalledWith(expect.any(Function), 30_000)
+    timer.mockRestore()
+  })
+
+  it.each([401, 429, 500, 503])('does not display untrusted server details for %i', async (status) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'private diagnostic' }, { status }))
+    await expect(sendChat(payload)).rejects.toMatchObject({
+      status, message: expect.not.stringContaining('private diagnostic'),
+    })
+  })
+
+  it('maps an aborted request to a timeout without retrying', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('window', { setTimeout, clearTimeout })
+      fetchMock.mockImplementation((_, init) => new Promise((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      }))
+      const result = expect(sendChat(payload)).rejects.toMatchObject({ status: 408 })
+      await vi.advanceTimersByTimeAsync(70_000)
+      expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(10_000)
+      await result
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

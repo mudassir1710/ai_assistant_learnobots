@@ -49,7 +49,7 @@ public class EmbeddingBackfill implements ApplicationRunner {
             log.info("Embedded {} existing chunks.", stale.size());
         } catch (RuntimeException e) {
             // Search still works without stored vectors; they are then computed per question.
-            log.warn("Embedding backfill skipped: {}", e.getMessage());
+            log.warn("Embedding backfill skipped ({})", e.getClass().getSimpleName());
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.learnobots.backend.security;
 
+import com.learnobots.backend.config.FrontendOrigins;
 import com.learnobots.backend.repository.ChatSessionRepository;
 import com.learnobots.backend.service.ForbiddenException;
 import jakarta.servlet.http.Cookie;
@@ -22,17 +23,18 @@ import java.util.regex.Pattern;
 
 @Component
 public class ChatOwnership {
-    public static final String DEV_ORIGIN = "http://localhost:5173";
     private static final String COOKIE = "learnobots_chat";
     private static final Duration LIFETIME = Duration.ofDays(30);
     private static final Pattern TOKEN = Pattern.compile("[0-9a-f]{64}");
     private final SecureRandom random = new SecureRandom();
     private final ChatSessionRepository sessions;
     private final boolean allowLoopbackHttp;
+    private final FrontendOrigins frontendOrigins;
 
-    public ChatOwnership(ChatSessionRepository sessions,
+    public ChatOwnership(ChatSessionRepository sessions, FrontendOrigins frontendOrigins,
                          @Value("${chat.allow-loopback-http:false}") boolean allowLoopbackHttp) {
         this.sessions = sessions;
+        this.frontendOrigins = frontendOrigins;
         this.allowLoopbackHttp = allowLoopbackHttp;
     }
 
@@ -43,7 +45,7 @@ public class ChatOwnership {
         var origins = request.getHeaders(HttpHeaders.ORIGIN);
         if (!origins.hasMoreElements()) throw denied();
         String origin = origins.nextElement();
-        if (origins.hasMoreElements() || !(DEV_ORIGIN.equals(origin) || sameHttpsOrigin(request, origin))) {
+        if (origins.hasMoreElements() || !(frontendOrigins.allows(origin) || sameHttpsOrigin(request, origin))) {
             throw denied();
         }
 

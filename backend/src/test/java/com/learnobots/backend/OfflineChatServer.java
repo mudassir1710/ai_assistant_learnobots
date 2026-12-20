@@ -1,5 +1,7 @@
 package com.learnobots.backend;
 
+import com.learnobots.backend.config.FrontendOrigins;
+import com.learnobots.backend.controller.ApiExceptionHandler;
 import com.learnobots.backend.controller.ChatController;
 import com.learnobots.backend.controller.CourseController;
 import com.learnobots.backend.controller.CourseMaterialController;
@@ -62,7 +64,7 @@ class OfflineChatServer {
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
-    @Import({ChatController.class, ChatOwnership.class, ChatService.class, ChatTurnPersistence.class,
+    @Import({FrontendOrigins.class, ApiExceptionHandler.class, ChatController.class, ChatOwnership.class, ChatService.class, ChatTurnPersistence.class,
             HealthController.class,
             CourseController.class, CourseMaterialController.class})
     static class Config {

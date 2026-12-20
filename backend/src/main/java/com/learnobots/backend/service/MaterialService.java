@@ -63,10 +63,10 @@ public class MaterialService {
             throw new NoSuchElementException("Course not found.");
         }
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("The file is empty.");
+            throw new RequestValidationException("The file is empty.");
         }
         if (file.getSize() > MAX_FILE_BYTES) {
-            throw new IllegalArgumentException("The file is too large (maximum 10 MB).");
+            throw new RequestValidationException("The file is too large (maximum 10 MB).");
         }
 
         String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
@@ -77,14 +77,14 @@ public class MaterialService {
         } else if (lower.endsWith(".txt")) {
             type = "txt";
         } else {
-            throw new IllegalArgumentException("Only PDF and TXT files are allowed.");
+            throw new RequestValidationException("Only PDF and TXT files are allowed.");
         }
 
         byte[] bytes;
         try {
             bytes = file.getBytes();
         } catch (IOException e) {
-            throw new IllegalArgumentException("The uploaded file could not be read.");
+            throw new RequestValidationException("The uploaded file could not be read.");
         }
 
         // A TXT file has no pages, so all its text counts as page 1.
@@ -94,15 +94,15 @@ public class MaterialService {
 
         int totalChars = pages.stream().mapToInt(String::length).sum();
         if (totalChars > MAX_TEXT_CHARS) {
-            throw new IllegalArgumentException("The text in the file is too long (maximum 1,000,000 characters).");
+            throw new RequestValidationException("The text in the file is too long (maximum 1,000,000 characters).");
         }
         if (pages.stream().allMatch(String::isBlank)) {
-            throw new IllegalArgumentException("The file has no readable text.");
+            throw new RequestValidationException("The file has no readable text.");
         }
 
         String finalTitle = (title == null || title.isBlank()) ? original : title.trim();
         if (finalTitle.isBlank() || finalTitle.length() > 255) {
-            throw new IllegalArgumentException("Title must be between 1 and 255 characters.");
+            throw new RequestValidationException("Title must be between 1 and 255 characters.");
         }
 
         Path stored = store(bytes, type);
@@ -137,7 +137,7 @@ public class MaterialService {
 
     public MaterialView rename(Long id, String title) {
         if (title == null || title.isBlank() || title.trim().length() > 255) {
-            throw new IllegalArgumentException("Title must be between 1 and 255 characters.");
+            throw new RequestValidationException("Title must be between 1 and 255 characters.");
         }
         Material m = find(id);
         m.setTitle(title.trim());
@@ -165,7 +165,7 @@ public class MaterialService {
         boolean looksLikePdf = bytes.length > 4
                 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F';
         if (!looksLikePdf) {
-            throw new IllegalArgumentException("The file is not a valid PDF.");
+            throw new RequestValidationException("The file is not a valid PDF.");
         }
         try (PDDocument doc = Loader.loadPDF(bytes)) {
             PDFTextStripper stripper = new PDFTextStripper();
@@ -177,7 +177,7 @@ public class MaterialService {
             }
             return pages;
         } catch (IOException e) {
-            throw new IllegalArgumentException("The PDF could not be read. It may be damaged or password protected.");
+            throw new RequestValidationException("The PDF could not be read. It may be damaged or password protected.");
         }
     }
 

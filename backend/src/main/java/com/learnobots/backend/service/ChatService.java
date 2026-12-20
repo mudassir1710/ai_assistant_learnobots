@@ -42,23 +42,23 @@ public class ChatService {
 
     public ChatResponse chat(ChatRequest request, Owner owner) {
         if (request == null) {
-            throw new IllegalArgumentException("Request body is required.");
+            throw new RequestValidationException("Request body is required.");
         }
         ChatTurnPersistence.requireActive(owner);
 
         String message = request.message();
         if (message == null || message.isBlank()) {
-            throw new IllegalArgumentException("Message must not be empty.");
+            throw new RequestValidationException("Message must not be empty.");
         }
         message = message.trim();
         if (message.length() > MAX_MESSAGE_LENGTH) {
-            throw new IllegalArgumentException(
+            throw new RequestValidationException(
                     "Message is too long (maximum " + MAX_MESSAGE_LENGTH + " characters).");
         }
 
         Long courseId = request.courseId();
         if (courseId == null) {
-            throw new IllegalArgumentException("courseId is required.");
+            throw new RequestValidationException("courseId is required.");
         }
         persistence.validate(request, owner);
         List<ChatTurn> history = request.sessionId() == null ? List.of() : loadHistory(request.sessionId());
@@ -92,7 +92,7 @@ public class ChatService {
     public List<SessionSummary> getSessions(Long learnerId, Owner owner) {
         ChatTurnPersistence.requireActive(owner);
         if (learnerId == null) {
-            throw new IllegalArgumentException("learnerId is required.");
+            throw new RequestValidationException("learnerId is required.");
         }
         return sessionRepository.findByLearnerIdAndOwnerTokenHashAndOwnerExpiresAtAfterOrderByIdDesc(
                         learnerId, owner.tokenHash(), Instant.now()).stream()
