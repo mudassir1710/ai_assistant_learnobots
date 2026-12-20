@@ -2,7 +2,7 @@
 
 20 December 2026 · Phase 6 · `integration/five-hour-sprint` · Local review only
 
-**Ready for independent review of the university prototype. Hold formal acceptance and publication.** Mudassir completed the planned manual checks with synthetic data. All three local chat requests met the ten-second target. No confirmed defect blocked completion of the demonstration. The [release review](#release-review) lists the history limitations, exceptions and evidence gaps that need a decision. Real student data remains out of scope.
+**Mudassir accepted the synthetic-data university prototype as development lead** after the final independent documentation review. He explicitly accepted the [documented limitations](#release-review). Formal SRS approval by the instructor or company remains separate. Publication and merge remain unauthorized. Real student data remains out of scope.
 
 The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) covers all 66 SRS v1.1 requirements. **63 verified, 3 partial, 0 pending, 0 failed and 0 not verified.** Verification applies within the evidence boundary of each row. The [demo runbook](LearnOBot_Demo_Runbook.md) distinguishes the completed demonstration from optional repeat procedures.
 
@@ -15,7 +15,8 @@ The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) covers 
 | `b638631de4b5997cda241190e33552ee89531ba3` | **Final application implementation**, including code fixes, regression tests and the local HTTP timing fixture |
 | `8d52fe0e9c6d2b173e414629a7e73db43c7d5f7b` | **Final executable checkpoint**, adding the opt-in live measurement runner. Subsequent changes are documentation only. |
 | `6717072e4dfdccec69192feed8f758ccb97367c0` | Documentation HEAD at the time of the consolidated MySQL run. Application and test code unchanged since the executable checkpoint. |
-| `7ca96ef3d9ad4d8076d1773750416ff6d0fe4a95` | Local baseline for this review, including the consolidated MySQL evidence. The final update changes documentation only. |
+| `7ca96ef3d9ad4d8076d1773750416ff6d0fe4a95` | Documentation checkpoint recording the consolidated MySQL results. |
+| `2a3dc601edd005229c9eb1510f668197f0124acd` | Reviewed baseline for development-lead acceptance. The working tree was clean before this documentation-only update. |
 
 ## Acceptance checks
 
@@ -112,20 +113,22 @@ Offline Maven dependency inventory resolved 77 runtime artifacts. A batch check 
 
 The read-only review covered 164 tracked files and all 86 commits reachable from local refs at `7ca96ef`, including commit messages, 169 distinct historical paths and 393 unique file versions. It checked token and credential patterns, private keys, connection strings, cookies, email-like values, learner records and generated artifacts. The only binary asset was a frontend PNG. No apparent live secret, private learner record, tracked environment file, upload, log, dependency directory or generated build output was identified. Matches included environment bindings, historical examples, synthetic tests and local test account identifiers. The previous database username fallback remains in history. No password or access token was identified alongside it.
 
+At `2a3dc60`, the follow-up inspection covered 164 tracked files, 87 reachable commits and 398 unique file versions. It found no additional evidence of exposed credentials, private learner records or unwanted tracked artifacts.
+
 Git ignored editor settings, builds, installed dependencies and uploads. Keep those directories, raw Surefire XML and logs private. The contents of ignored directories were outside the scan. Pattern matching cannot guarantee that every sensitive value would be detected.
 
 ## Release review
 
-**Proposed decision.** The completed flows support independent review of the synthetic-data prototype. No confirmed defect blocks that review. Hold formal acceptance and publication until the reviewers accept or resolve the following items.
+The independent documentation review is complete. Mudassir accepted the following limitations for the synthetic-data prototype. Acceptance leaves the verification results unchanged. FR-31, FR-44 and NFR-8 remain partial.
 
-| Item | Review decision needed |
+| Item | Accepted limitation or scope |
 | --- | --- |
-| Initial history access | The first learner history requests returned 403 and history loaded after refresh. The root cause is unconfirmed. Accept the observed recovery for the demo or investigate before release. Refresh is not a guaranteed fix. |
-| Citation display in history | The [history response](backend/src/main/java/com/learnobots/backend/dto/MessageView.java) and [frontend restoration](frontend/src/lib/history.ts) omit source details. FR-25 requires display when the response supplies a nonempty list. Review whether restored conversations must also show references. The observation does not establish loss of stored citations. |
-| FR-31, partial | Confirm every stored material field after reload, including file type, size and upload time, or accept this evidence gap. Two successful uploads do not establish every field. |
-| FR-44, partial | Formally acknowledge the approved development exception. Anonymous sessions have no learner and stay anonymous. |
-| NFR-8, partial | Role separation and evidence checks reduce risk. Prompt-injection resistance remains limited. Accept this risk only for approved synthetic inputs. |
-| Configuration and dependencies | Confirm the NFR-5 scope for the dedicated test account identifier in test guards and documentation. Review the nine moderate development dependency findings. The last production-only npm audit reported zero. |
+| Initial history access | The first learner history requests returned 403 and history loaded after refresh. The root cause is unconfirmed. Refresh is not a guaranteed fix. |
+| Citation display in history | The [history response](backend/src/main/java/com/learnobots/backend/dto/MessageView.java) and [frontend restoration](frontend/src/lib/history.ts) omit source details. FR-25 requires display when the response supplies a nonempty list. Reopened conversations show the saved text and grounding labels without the original references. The observation does not establish loss of stored citations. |
+| FR-31, partial | The MySQL tests did not verify every stored material field after reload, including file type, size and upload time. Two successful uploads do not establish every field. |
+| FR-44, partial | The approved anonymous-chat policy permits sessions without a learner. They remain anonymous. |
+| NFR-8, partial | Role separation and evidence checks reduce risk. Prompt-injection resistance remains limited. Use only approved synthetic inputs. |
+| Configuration and dependencies | NFR-5 verification covers application settings. Test guards and documentation identify the dedicated test account. Nine moderate development dependency findings remain. The last production-only npm audit reported zero. |
 
 **Real learner use remains blocked.** Learner selection provides no authentication. Anyone with API access can read or change synthetic progress, and users of a shared browser profile may see linked history. Real use requires authenticated identity, server-side authorization and HTTPS.
 
@@ -138,6 +141,17 @@ The application checkpoint changed 25 files. Java names below omit `.java` and t
 - Frontend changes under `frontend/src` include `api.ts`, `api.test.ts`, `types.ts` and `components/{AdminView,EmptyState}.tsx`. The separate runner is `scripts/Measure-LiveChat.mjs`.
 - Documentation includes `README.md`, `frontend/FRONTEND.md`, `LearnOBot_Phase_5_Final_Report.md`, `LearnOBot_Final_Acceptance_Report.md`, `LearnOBot_Requirements_Traceability_Matrix.md` and `LearnOBot_Demo_Runbook.md`.
 
-Reviewed local history, the integration diff from historical main merge `6003613fdb9e479c43f12298d3de042ca9ea537d`, and the Phase 6 diff from `41a74d4`. The frontend contribution `81720ad` and retrieval merge `6003613` remain ancestors. Maven sources, test fixtures, the tracked dashboard browser test and npm lockfile are included. The wrapper, package manifests and dependency versions are unchanged. The final review updates only this report, the matrix, the demo runbook, the root README and the frontend guide. Obtain the report commit with `git log -1 --format=%H -- LearnOBot_Final_Acceptance_Report.md`.
+The review covered the integration diff from the reviewed `main` commit and the Phase 6 diff from `41a74d4`. Local `git merge-base --is-ancestor` checks against `2a3dc60` returned exit code 0 for both `main` (`6003613fdb9e479c43f12298d3de042ca9ea537d`) and Fatima’s frontend contribution (`81720adff20af8d862633a860c3fd6197501998c`).
 
-**Proposal only.** Branch `release/learnobot-srs-v1.1-review` and PR title **Prepare LearnOBot for SRS v1.1 prototype acceptance**. Mudassir must approve the commit review, branch, PR title and publication before remote action. No branch rename, remote change, push, PR or merge was performed.
+Maven sources, test fixtures, the tracked dashboard browser test and npm lockfile are included. The wrapper, package manifests and dependency versions are unchanged. The final review updates only this report, the matrix, the demo runbook, the root README and the frontend guide. Obtain the report commit with `git log -1 --format=%H -- LearnOBot_Final_Acceptance_Report.md`.
+
+### Approved release details
+
+| Field | Approved value |
+| --- | --- |
+| Repository | `mudassir1710/ai_assistant_learnobots` |
+| Release branch | `release/learnobot-v1.1` |
+| Pull request title | Complete LearnOBot v1.1 prototype implementation |
+| Target branch | `main` |
+
+Mudassir approved these details for a future release. The accepted documentation remains on `integration/five-hour-sprint`. Publication, pull request creation and merge each require explicit authorization.

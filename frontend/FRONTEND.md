@@ -135,7 +135,7 @@ Backend authorization and validation remain necessary.
 - Reopened answers retain their text and grounding labels. The history API omits original citation references, so the frontend cannot restore the source chips.
 - AI responses require a configured backend AI service.
 - Run `node tests/dashboard.browser.mjs` after building to check navigation and learner switching in Chrome with simulated API responses. This check does not connect to MySQL.
-- The [last npm audit](../LearnOBot_Final_Acceptance_Report.md#dependencies-and-privacy) reported nine moderate development dependency findings and zero production-only findings. Review is still required.
+- The [last npm audit](../LearnOBot_Final_Acceptance_Report.md#dependencies-and-privacy) reported nine moderate development dependency findings and zero production-only findings. The nine findings remain open. Mudassir accepted this risk for the synthetic-data prototype.
 
 ## Version Control
 

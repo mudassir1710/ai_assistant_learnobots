@@ -1,6 +1,6 @@
 # LearnOBot demonstration and verification
 
-Use only approved synthetic data. The planned verification is complete. The [acceptance report](LearnOBot_Final_Acceptance_Report.md#release-review) lists decisions for independent review. The commands below are for an optional repeat from the repository root on Windows.
+Use only approved synthetic data. Planned verification and independent documentation review are complete. The [acceptance report](LearnOBot_Final_Acceptance_Report.md#release-review) records the limitations Mudassir accepted as development lead. The commands below are for an optional repeat from the repository root on Windows.
 
 ## Final verification results
 

@@ -6,7 +6,9 @@ Built for SE 200 Software Engineering, SEECS, NUST.
 
 **University prototype for synthetic learners.** Use approved materials only. The browser and admin key controls do not establish student or administrator identity. See the [acceptance report](LearnOBot_Final_Acceptance_Report.md), [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) and [demo runbook](LearnOBot_Demo_Runbook.md).
 
-**Phase 6 is ready for independent review.** The three automated suites reported 256 passes. Mudassir completed the [manual demonstration](LearnOBot_Demo_Runbook.md#final-verification-results). All three local browser chat requests met the ten-second target. Formal acceptance and publication remain on hold.
+**Phase 6 prototype accepted for synthetic data.** After independent documentation review, Mudassir accepted the [documented limitations](LearnOBot_Final_Acceptance_Report.md#release-review) as development lead. Formal instructor or company SRS approval is separate. Publication and merge remain unauthorized.
+
+The three automated suites reported 256 passes. Mudassir completed the [manual demonstration](LearnOBot_Demo_Runbook.md#final-verification-results). All three local browser chat requests met the ten-second target.
 
 ## Team
 
