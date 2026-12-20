@@ -44,7 +44,8 @@ class CourseAuthorizationTest {
     @TestConfiguration
     @EnableWebMvc
     @Import({FrontendOrigins.class, ApiExceptionHandler.class, WebConfig.class, AdminKeyInterceptor.class,
-            CourseController.class, AdminCourseController.class, AdminMaterialController.class, CourseAdminService.class})
+            CourseController.class, AdminCourseController.class, AdminMaterialController.class, CourseAdminService.class,
+            com.learnobots.backend.controller.RagAdminController.class})
     static class MvcConfig {}
 
     private static final String ADMIN = "/api/admin/courses";
@@ -55,6 +56,7 @@ class CourseAuthorizationTest {
             """;
 
     @MockitoBean MaterialService materialService;
+    @MockitoBean com.learnobots.backend.service.HybridCourseRetriever retriever;
     @MockitoBean MaterialFiles files;
     @MockitoBean CourseRepository courses;
     @MockitoBean MaterialRepository materials;
@@ -74,6 +76,19 @@ class CourseAuthorizationTest {
         when(courses.findById(1L)).thenReturn(Optional.of(stored));
         when(courses.findForDeletionById(1L)).thenReturn(Optional.of(stored));
         when(courses.save(any(Course.class))).thenAnswer(call -> call.getArgument(0));
+    }
+
+    @Test
+    void retrievalPreviewRequiresTheAdminKeyAndDoesNotEchoIt() throws Exception {
+        when(courses.existsById(1L)).thenReturn(true);
+        String url = "/api/admin/rag/search?courseId=1&q=loops";
+        mvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mvc.perform(get(url).header(HEADER, "synthetic-wrong")).andExpect(status().isUnauthorized())
+                .andExpect(content().string("{\"error\":\"Admin key is missing or wrong.\"}"));
+        verifyNoInteractions(retriever);
+        mvc.perform(get(url).header(HEADER, KEY)).andExpect(status().isOk())
+                .andExpect(header().doesNotExist(HEADER)).andExpect(content().json("[]"));
+        verify(retriever).retrieveDetailed(1L, "loops");
     }
 
     @Test
@@ -145,17 +160,28 @@ class CourseAuthorizationTest {
     }
 
     @Test
+    void oversizedUploadUsesTheSrsBadRequestContract() throws Exception {
+        var upload = new MockMultipartFile("file", "a.txt", "text/plain", new byte[]{65});
+        when(materialService.upload(1L, null, upload))
+                .thenThrow(new org.springframework.web.multipart.MaxUploadSizeExceededException(10_485_760));
+        mvc.perform(multipart(ADMIN + "/1/materials").file(upload).header(HEADER, KEY))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("The file is too large (maximum 10 MB)."));
+    }
+
+    @Test
     void adminCanUploadListViewRenameAndDeleteMaterialMetadata() throws Exception {
         String collection = ADMIN + "/1/materials";
         String item = "/api/admin/materials/7";
         var upload = new MockMultipartFile("file", "a.txt", "text/plain", new byte[]{65});
-        var view = new MaterialView(7L, 1L, "a.txt", "txt", 1L, 1, null);
+        var view = new MaterialView(7L, 1L, "a.txt", "txt", 1L, 1, null, true);
         when(materialService.upload(1L, null, upload)).thenReturn(view);
         when(materialService.get(7L)).thenReturn(view);
         when(materialService.list(1L)).thenReturn(List.of(view));
-        when(materialService.rename(7L, "New")).thenReturn(new MaterialView(7L, 1L, "New", "txt", 1L, 1, null));
+        when(materialService.rename(7L, "New")).thenReturn(new MaterialView(7L, 1L, "New", "txt", 1L, 1, null, true));
         mvc.perform(multipart(collection).file(upload).header(HEADER, KEY))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7));
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.indexingFailed").value(true));
         mvc.perform(get(collection).header(HEADER, KEY))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].title").value("a.txt"));
         mvc.perform(get(item).header(HEADER, KEY)).andExpect(status().isOk())

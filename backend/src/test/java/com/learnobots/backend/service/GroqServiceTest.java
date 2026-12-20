@@ -89,8 +89,23 @@ class GroqServiceTest {
     }
 
     @Test
+    void productionTimeoutsMatchTheSrs() {
+        assertEquals(5_000, GroqService.CONNECT_TIMEOUT.toMillis());
+        assertEquals(30_000, GroqService.READ_TIMEOUT.toMillis());
+    }
+
+    @Test
     void returnsTheAnswer() {
-        server.expect(requestTo("/chat/completions")).andRespond(withSuccess("""
+        server.expect(requestTo("/chat/completions")).andExpect(request -> {
+            var raw = ((org.springframework.mock.http.client.MockClientHttpRequest) request).getBodyAsString();
+            var body = JsonMapper.builder().build().readTree(raw);
+            assertEquals("test", body.path("model").asString());
+            assertEquals(500, body.path("max_completion_tokens").asInt());
+            String prompt = body.path("messages").path(0).path("content").asString();
+            assertTrue(prompt.contains("friendly programming tutor"));
+            assertTrue(prompt.contains("simple beginner-friendly language"));
+            assertEquals("Hi", body.path("messages").path(1).path("content").asString());
+        }).andRespond(withSuccess("""
                 {"choices":[{"message":{"content":"Hello"}}]}
                 """, MediaType.APPLICATION_JSON));
         assertEquals("Hello", groq.generateAnswer("Hi"));

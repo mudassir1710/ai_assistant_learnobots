@@ -202,6 +202,7 @@ export function EmptyState({ course, learnerId, targetId, onSavingChange, onAsk 
                       {' | '}
                       {formatSize(material.fileSize)}
                     </div>
+                    {material.indexingFailed && <p className="muted">This material is not searchable yet.</p>}
                   </div>
                   {learnerId !== null && progress && (
                     <div className="progress-control">

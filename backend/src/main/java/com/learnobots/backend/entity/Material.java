@@ -21,6 +21,8 @@ public class Material {
     private Long fileSize;
     private String fileReference;
     private Integer pageCount;
+    // Nullable so existing materials need no backfill. Only an explicit failure disables retrieval.
+    private Boolean indexingFailed;
     private LocalDateTime uploadedAt;
 
     @PrePersist
@@ -38,6 +40,8 @@ public class Material {
     public String getFileReference() { return fileReference; }
     public void setFileReference(String fileReference) { this.fileReference = fileReference; }
     public Integer getPageCount() { return pageCount; }
+    public boolean isIndexingFailed() { return Boolean.TRUE.equals(indexingFailed); }
+    public void setIndexingFailed(boolean failed) { this.indexingFailed = failed; }
     public void setPageCount(Integer pageCount) { this.pageCount = pageCount; }
     public LocalDateTime getUploadedAt() { return uploadedAt; }
 }

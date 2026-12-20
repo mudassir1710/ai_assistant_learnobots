@@ -11,6 +11,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.util.Map;
@@ -31,7 +32,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(NoSuchElementException.class)
-    ResponseEntity<Object> missing() {
+    ResponseEntity<Object> missing(NoSuchElementException e) {
+        if ("Course not found.".equals(e.getMessage())) {
+            return error(HttpStatus.NOT_FOUND, "Course not found.");
+        }
         return error(HttpStatus.NOT_FOUND, "The requested resource could not be found.");
     }
 
@@ -54,6 +58,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(Exception e, Object body, HttpHeaders headers,
                                                              HttpStatusCode status, WebRequest request) {
+        // FR-29 specifies 400 for both multipart parsing and application-level size checks.
+        if (e instanceof MaxUploadSizeExceededException) {
+            return error(HttpStatus.BAD_REQUEST, "The file is too large (maximum 10 MB).");
+        }
         String message = switch (status.value()) {
             case 404 -> "The requested resource could not be found.";
             case 405 -> "This request method is not allowed.";

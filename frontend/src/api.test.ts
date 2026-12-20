@@ -86,6 +86,17 @@ describe('Browser chat ownership', () => {
 })
 
 describe('API errors and deadlines', () => {
+  it.each([
+    [400, 'Message must not be empty.'],
+    [404, 'The requested resource could not be found.'],
+    [404, 'Course not found.'],
+    [429, 'Too many requests. Please wait a moment and try again.'],
+    [503, 'The AI service is unavailable right now.'],
+  ] as const)('preserves the safe chat message for %i', async (status, error) => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error }, { status }))
+    await expect(sendChat(payload)).rejects.toMatchObject({ status, message: error })
+  })
+
   it('allows time for a second Groq call while keeping ordinary requests short', async () => {
     const timer = vi.spyOn(window, 'setTimeout')
     fetchMock.mockImplementation(async () => Response.json({}))

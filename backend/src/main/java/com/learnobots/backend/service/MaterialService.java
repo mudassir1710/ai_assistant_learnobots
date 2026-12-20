@@ -7,6 +7,8 @@ import com.learnobots.backend.rag.HashingEmbedder;
 import com.learnobots.backend.rag.TextChunker;
 import com.learnobots.backend.rag.VectorCodec;
 import com.learnobots.backend.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -18,6 +20,7 @@ import java.util.NoSuchElementException;
 
 @Service
 public class MaterialService {
+    private static final Logger log = LoggerFactory.getLogger(MaterialService.class);
 
     private final CourseRepository courseRepository;
     private final MaterialRepository materialRepository;
@@ -64,7 +67,18 @@ public class MaterialService {
         m.setFileReference(stored.toString());
         m.setPageCount(upload.pages().size());
         m = materialRepository.save(m);
-        saveChunks(m, upload.pages());
+        // UC-6: a local processing failure can keep a valid document. Never commit a partial index.
+        List<MaterialChunk> chunks;
+        try {
+            chunks = prepareChunks(m, upload.pages());
+            if (chunks.isEmpty()) throw new IllegalStateException("No searchable chunks.");
+        } catch (RuntimeException failure) {
+            m.setIndexingFailed(true);
+            log.warn("Material {} could not be indexed ({})", m.getId(), failure.getClass().getSimpleName());
+            return MaterialView.from(m);
+        }
+        // Database failures must still roll back the row, chunks and stored file.
+        chunkRepository.saveAll(chunks);
         return MaterialView.from(m);
     }
 
@@ -110,7 +124,7 @@ public class MaterialService {
 
     // Each page is cut into overlapping, sentence-aware chunks. Every chunk is embedded once,
     // here, so a question only has to embed itself.
-    private void saveChunks(Material m, List<String> pages) {
+    private List<MaterialChunk> prepareChunks(Material m, List<String> pages) {
         List<MaterialChunk> chunks = new ArrayList<>();
         for (int i = 0; i < pages.size(); i++) {
             for (String piece : chunker.split(pages.get(i))) {
@@ -124,6 +138,6 @@ public class MaterialService {
                 chunks.add(c);
             }
         }
-        chunkRepository.saveAll(chunks);
+        return chunks;
     }
 }

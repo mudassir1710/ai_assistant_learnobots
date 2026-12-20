@@ -216,7 +216,10 @@ export default function AdminView({ onLearnerChange }: Props) {
       const created = await adminUploadMaterial(adminKey, target, chosen, fileTitle)
       setMaterials((list) => list && [...list, created])
       clearFile()
-    }, 'Material uploaded and indexed for search.').finally(() => setUploading(false))
+      setNotice(created.indexingFailed
+        ? { kind: 'error', text: 'Material saved, but indexing failed. It is not searchable. Retry by uploading a new copy.' }
+        : { kind: 'ok', text: 'Material uploaded and indexed for search.' })
+    }).finally(() => setUploading(false))
   }
 
   function renameMaterial(e: FormEvent) {
@@ -473,6 +476,7 @@ export default function AdminView({ onLearnerChange }: Props) {
                                   </div>
                                 </form>
                               ) : m.title}
+                              {m.indexingFailed && <p className="muted">Indexing failed. Not searchable.</p>}
                             </td>
                             <td>{m.fileType.toUpperCase()}</td>
                             <td>{m.pageCount}</td>

@@ -71,6 +71,23 @@ class MaterialLifecycleTest {
     }
 
     @Test
+    void temporaryEmbeddingFailureKeepsFileAndMarksRowWithoutSavingPartialChunks() throws IOException {
+        var embedder = mock(HashingEmbedder.class);
+        when(embedder.embed(anyString())).thenThrow(new IllegalStateException("synthetic"));
+        var failing = new MaterialService(courses, materials, chunks, progress, sources,
+                new TextChunker(900, 150), embedder, new MaterialFiles(dir.toString()));
+        var view = failing.upload(1L, null, file);
+        assertTrue(view.indexingFailed());
+        var saved = org.mockito.ArgumentCaptor.forClass(Material.class);
+        verify(materials).save(saved.capture());
+        assertTrue(saved.getValue().isIndexingFailed());
+        assertFalse(IndexedPassage.validSource(saved.getValue(), 1L, 1));
+        verifyNoInteractions(chunks);
+        TransactionSynchronizationUtils.triggerAfterCompletion(STATUS_COMMITTED);
+        assertEquals(1, countFiles());
+    }
+
+    @Test
     void indexingFailureRemovesUploadOnRollback() throws IOException {
         when(chunks.saveAll(anyList())).thenThrow(new DataIntegrityViolationException("synthetic"));
         assertThrows(DataIntegrityViolationException.class, () -> service.upload(1L, null, file));

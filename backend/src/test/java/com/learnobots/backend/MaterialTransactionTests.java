@@ -10,6 +10,9 @@ import com.learnobots.backend.security.ChatOwnership.Owner;
 import com.learnobots.backend.service.ChatTurnPersistence;
 import com.learnobots.backend.service.CourseAdminService;
 import com.learnobots.backend.service.MaterialService;
+import com.learnobots.backend.service.MaterialFiles;
+import com.learnobots.backend.rag.HashingEmbedder;
+import com.learnobots.backend.rag.TextChunker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 // Use real commit boundaries and a fresh directory. Only the test-created course is removed.
 @SprintMysqlTest
@@ -40,6 +44,7 @@ class MaterialTransactionTests {
 
     @Autowired TransactionTemplate transactions;
     @Autowired MaterialService service;
+    @Autowired MaterialFiles files;
     @Autowired CourseAdminService admin;
     @Autowired ChatTurnPersistence turns;
     @Autowired CourseRepository courses;
@@ -53,6 +58,28 @@ class MaterialTransactionTests {
     private Long upload(Long courseId) {
         return service.upload(courseId, "Notes", new MockMultipartFile("file", "notes.txt",
                 "text/plain", "Loop instructions".getBytes(StandardCharsets.UTF_8))).id();
+    }
+
+    @Test
+    void indexingFailureSurvivesCommitAndTheRetainedMaterialCanBeDeleted() throws IOException {
+        var embedder = mock(HashingEmbedder.class);
+        when(embedder.embed(anyString())).thenThrow(new IllegalStateException("synthetic"));
+        var failing = new MaterialService(courses, materials, chunks, progress, sources,
+                new TextChunker(900, 150), embedder, files);
+        Long courseId = courses.save(new Course("Synthetic indexing failure", "")).getId();
+        try {
+            var input = new MockMultipartFile("file", "notes.txt", "text/plain", new byte[]{65});
+            Long id = transactions.execute(tx -> failing.upload(courseId, null, input).id());
+            assertTrue(service.get(id).indexingFailed());
+            assertTrue(chunks.findByCourseId(courseId).isEmpty());
+            Path file = Path.of(materials.findById(id).orElseThrow().getFileReference());
+            assertEquals("A", Files.readString(file));
+            service.delete(id);
+            assertFalse(Files.exists(file));
+            assertFalse(materials.existsById(id));
+        } finally {
+            admin.delete(courseId);
+        }
     }
 
     @Test

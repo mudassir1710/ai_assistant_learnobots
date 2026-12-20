@@ -11,6 +11,7 @@ export interface Material {
   fileType: string
   fileSize: number
   pageCount: number
+  indexingFailed: boolean
   uploadedAt: string
 }
 

@@ -77,6 +77,23 @@ class ApiErrorTest {
     }
 
     @Test
+    void rejectsInvalidChatFieldsBeforeCallingGroq() throws Exception {
+        clearInvocations(groq);
+        for (String json : new String[]{"{\"courseId\":1}", "{\"message\":\"Hi\"}",
+                "{\"courseId\":1,\"message\":\"\"}"}) {
+            mvc.perform(chat("unused").content(json)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(chat("x".repeat(2001))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Message is too long (maximum 2000 characters)."));
+        mvc.perform(chat("Hi").content("{\"courseId\":999,\"message\":\"Hi\"}"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("Course not found."));
+        verifyNoInteractions(groq);
+        mvc.perform(chat("x".repeat(2000) + " ")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionId").isNumber()).andExpect(jsonPath("$.answer").isString())
+                .andExpect(jsonPath("$.grounded").value(false)).andExpect(jsonPath("$.sources").isEmpty());
+    }
+
+    @Test
     void providerFailuresDoNotInstallCookiesOrDisablePublicReads() throws Exception {
         doThrow(new AiRateLimitException("private")).when(groq).generateAnswer(isNull(), anyList(), eq("busy"));
         doThrow(new AiUnavailableException("private")).when(groq).generateAnswer(isNull(), anyList(), eq("offline"));
@@ -87,7 +104,9 @@ class ApiErrorTest {
                 .andExpect(header().doesNotExist("Set-Cookie"))
                 .andExpect(jsonPath("$.error").value("The AI service is unavailable right now."));
         mvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("success"));
-        mvc.perform(get("/api/courses")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(1));
+        mvc.perform(get("/api/courses")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(1))
+                .andExpect(jsonPath("$[0].title").value("Offline course"))
+                .andExpect(jsonPath("$[0].description").value("Synthetic data only"));
     }
 
     @ParameterizedTest

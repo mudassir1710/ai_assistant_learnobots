@@ -244,6 +244,35 @@ class LearnerApiTest {
     }
 
     @Test
+    void canonicalProgressRoutesShareValidationAndRespectEachMaterialsCourse() throws Exception {
+        String path = "/api/learners/7/progress";
+        String origin = "http://localhost:5173";
+        when(learners.existsById(7L)).thenReturn(true);
+        var other = material(12L);
+        other.setCourseId(3L);
+        when(materials.findAll()).thenReturn(List.of(material(11L), other));
+        when(progress.findByLearnerId(7L)).thenReturn(List.of(saved(2L)));
+        mvc.perform(get(path).header("Origin", origin)).andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                .andExpect(jsonPath("$[0].status").value("COMPLETED"))
+                .andExpect(jsonPath("$[1].courseId").value(3))
+                .andExpect(jsonPath("$[1].status").value("NOT_STARTED"));
+        mvc.perform(get("/api/learners/99/progress")).andExpect(status().isNotFound());
+        mvc.perform(get(path).header("Origin", "https://untrusted.invalid")).andExpect(status().isForbidden());
+        allowProgress();
+        when(materials.findById(11L)).thenReturn(Optional.of(material(11L)));
+        when(progress.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+        String body = "{\"status\":\"IN_PROGRESS\"}";
+        mvc.perform(put(path + "/11").header("Origin", origin).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.courseId").value(2))
+                .andExpect(jsonPath("$.learnerId").value(7)).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+        mvc.perform(put(path + "/99").contentType("application/json").content(body))
+                .andExpect(status().isNotFound());
+        verify(materials).findForProgressById(11L);
+        verify(progress).saveAndFlush(any());
+    }
+
+    @Test
     void createsOnceAndUpdatesTheSameRecordThroughEveryState() throws Exception {
         allowProgress();
         when(progress.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));

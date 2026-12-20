@@ -71,6 +71,10 @@ public class ChatService {
 
         // No usable evidence. Retry without the material or tentative answer in the model context.
         String answer = groqService.generateAnswer(null, history, message);
+        if (passages != null && !passages.isEmpty()) {
+            answer = "The retrieved course material does not provide a supported answer to this question."
+                    + "\n\nThe following answer uses general knowledge.\n\n" + answer;
+        }
         return persistence.save(request, owner, message, answer, false, List.of());
     }
 

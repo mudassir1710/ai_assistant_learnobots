@@ -31,7 +31,7 @@ record IndexedPassage(MaterialChunk chunk, RetrievedPassage passage) {
     }
 
     static boolean validSource(Material document, Long courseId, Integer page) {
-        return document != null && courseId.equals(document.getCourseId())
+        return document != null && !document.isIndexingFailed() && courseId.equals(document.getCourseId())
                 && document.getTitle() != null && !document.getTitle().isBlank()
                 && page != null && page > 0 && document.getPageCount() != null && page <= document.getPageCount()
                 && ("pdf".equalsIgnoreCase(document.getFileType())

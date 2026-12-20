@@ -70,7 +70,9 @@ class DashboardMysqlTests {
         Long c = material(first, "X");
         Long d = material(first, "W");
         Long e = material(second, "A");
-        progress.update(id, first, b, "IN_PROGRESS");
+        progress.update(id, null, b, "IN_PROGRESS");
+        assertTrue(progress.list(id, null).stream().anyMatch(row -> row.materialId().equals(b)
+                && row.courseId().equals(first) && row.status().equals("IN_PROGRESS")));
         var initial = read(id);
         assertNull(course(initial, empty).completionPercent());
         assertEquals(new Counts(4, 0, 1, 3, 0.0), course(initial, first));

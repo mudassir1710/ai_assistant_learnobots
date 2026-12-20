@@ -25,12 +25,12 @@ const ERROR_MESSAGES: Record<number, string> = {
   400: 'Invalid input. Please check your information and try again.',
   401: 'Incorrect admin key. Please enter the correct key.',
   403: 'You do not have permission to perform this action.',
-  404: 'The requested course or resource could not be found.',
+  404: 'The requested resource could not be found.',
   409: 'A learner with that email already exists.',
   413: 'The uploaded file is too large.',
   429: 'Too many requests. Please wait a moment and try again.',
   500: 'Something went wrong on the server. Please try again.',
-  503: 'The AI service is temporarily unavailable. Please try again later.',
+  503: 'The AI service is unavailable right now.',
 }
 
 async function request<T>(
@@ -73,13 +73,14 @@ async function request<T>(
       try {
         const data = await res.json()
 
-        if (
-          (res.status === 400 || res.status === 403) &&
-          data &&
-          typeof data.error === 'string' &&
-          data.error.trim()
-        ) {
-          message = data.error
+        // Preserve the chat contract without displaying arbitrary provider or server diagnostics.
+        const detail = data?.error
+        if (typeof detail === 'string' && detail.trim() && (
+          res.status === 400 || res.status === 403 ||
+          (res.status === 404 && detail === 'Course not found.') ||
+          detail === ERROR_MESSAGES[res.status]
+        )) {
+          message = detail
         }
       } catch {
         if (controller.signal.aborted) {

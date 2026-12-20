@@ -96,6 +96,7 @@ class ChatServiceTest {
         assertEquals(owner.expiresAt(), saved.getValue().getOwnerExpiresAt());
         assertEquals(1L, saved.getValue().getCourseId());
         assertNull(saved.getValue().getLearnerId());
+        assertEquals("Hello", r.answer());
         assertFalse(r.grounded());
         assertTrue(r.sources().isEmpty());
         assertEquals(5L, r.sessionId());
@@ -167,11 +168,12 @@ class ChatServiceTest {
 
         assertFalse(result.grounded());
         assertTrue(result.sources().isEmpty());
-        assertEquals("General answer", result.answer());
+        assertTrue(result.answer().startsWith("The retrieved course material does not provide a supported answer"));
+        assertTrue(result.answer().endsWith("general knowledge.\n\nGeneral answer"));
         verifyNoInteractions(sources);
         var saved = ArgumentCaptor.forClass(ChatMessage.class);
         verify(messages, times(2)).save(saved.capture());
-        assertEquals(List.of("loops", "General answer"), saved.getAllValues().stream().map(ChatMessage::getContent).toList());
+        assertEquals(List.of("loops", result.answer()), saved.getAllValues().stream().map(ChatMessage::getContent).toList());
     }
 
     @Test
@@ -313,7 +315,8 @@ class ChatServiceTest {
 
         assertFalse(r.grounded());
         assertTrue(r.sources().isEmpty());
-        assertEquals("A general answer", r.answer());
+        assertTrue(r.answer().contains("course material does not provide a supported answer"));
+        assertTrue(r.answer().endsWith("A general answer"));
         verifyNoInteractions(sources);
     }
 }

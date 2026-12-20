@@ -33,16 +33,19 @@ public class ProgressService {
 
     @Transactional(readOnly = true)
     public List<ProgressView> list(Long learnerId, Long courseId) {
-        if (!learners.existsById(learnerId) || !courses.existsById(courseId)) {
+        if (!learners.existsById(learnerId) || (courseId != null && !courses.existsById(courseId))) {
             throw new NoSuchElementException();
         }
-        var saved = progress.findByLearnerIdAndCourseId(learnerId, courseId).stream()
+        var rows = courseId == null ? progress.findByLearnerId(learnerId)
+                : progress.findByLearnerIdAndCourseId(learnerId, courseId);
+        var saved = rows.stream()
                 .collect(Collectors.toMap(Progress::getMaterialId, Function.identity()));
         // Start with the course catalog. Unvisited materials need no database writes.
-        return materials.findByCourseId(courseId).stream().map(material -> {
+        var catalog = courseId == null ? materials.findAll() : materials.findByCourseId(courseId);
+        return catalog.stream().map(material -> {
             var row = saved.get(material.getId());
-            return row == null ? new ProgressView(learnerId, courseId, material.getId(), "NOT_STARTED", null)
-                    : view(row);
+            return row != null && material.getCourseId().equals(row.getCourseId()) ? view(row)
+                    : new ProgressView(learnerId, material.getCourseId(), material.getId(), "NOT_STARTED", null);
         }).toList();
     }
 
@@ -51,19 +54,22 @@ public class ProgressService {
         if (status == null || !STATES.contains(status)) {
             throw new RequestValidationException("Choose NOT_STARTED, IN_PROGRESS or COMPLETED.");
         }
+        // The shorter SRS route omits the course. Resolve it before taking the usual ordered locks.
+        Long parent = courseId != null ? courseId : materials.findById(materialId)
+                .orElseThrow(NoSuchElementException::new).getCourseId();
         // Lock parents in chat order. The exclusive learner lock also serializes concurrent first writes.
-        courses.findForShareById(courseId).orElseThrow(NoSuchElementException::new);
+        courses.findForShareById(parent).orElseThrow(NoSuchElementException::new);
         learners.findForUpdateById(learnerId).orElseThrow(NoSuchElementException::new);
-        materials.findForProgressById(materialId).filter(m -> courseId.equals(m.getCourseId()))
+        materials.findForProgressById(materialId).filter(m -> parent.equals(m.getCourseId()))
                 .orElseThrow(NoSuchElementException::new);
         var row = progress.findByLearnerIdAndMaterialId(learnerId, materialId).orElseGet(() -> {
             Progress created = new Progress();
             created.setLearnerId(learnerId);
-            created.setCourseId(courseId);
+            created.setCourseId(parent);
             created.setMaterialId(materialId);
             return created;
         });
-        if (!courseId.equals(row.getCourseId())) {
+        if (!parent.equals(row.getCourseId())) {
             throw new RequestValidationException("Existing progress does not match this course.");
         }
         row.setStatus(status);
