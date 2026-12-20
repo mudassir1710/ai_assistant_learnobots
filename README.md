@@ -22,6 +22,7 @@ Built for SE 200 Software Engineering, SEECS, NUST.
 - Keeps each conversation in a session, so follow-up questions have context.
 - Lets administrators manage courses, materials and synthetic learners.
 - Tracks each demo learner's material progress and shows their chats from the current browser.
+- Shows saved progress by course and recommends up to three incomplete materials.
 
 ## Technology
 
@@ -135,6 +136,14 @@ In **Learn**, choose a demo learner in the course menu. Select **New chat** to s
 
 Selection does not authenticate anyone. Anyone with API access can see demo names and read or change synthetic progress. Linked history additionally requires the original browser cookie. Anyone sharing that browser profile can select its learners. Switching clears the current transcript and draft, and keeps the course selected. Reloading starts in anonymous mode. Reselect a learner to reopen linked chats. Anonymous chats stay anonymous.
 
+## Learner dashboard
+
+Choose a demo learner in **Learn**, then open **Dashboard**. The dashboard reads current material statuses each time you visit. If a save is pending for the selected profile, it waits for the result. Use **Try again** after a failed dashboard request. Anonymous visitors see browser activity and a prompt to select a learner.
+
+Course and overall progress count completed materials divided by current materials, rounded to two decimal places as a percentage. Overall progress counts every material equally. An empty course stays visible without a percentage. Missing progress counts as not started.
+
+The first eligible course is the one with the fewest completed materials, with ties broken by lowest course ID. Empty and fully completed courses are ineligible. Recommendations include up to three not-started or in-progress materials from that course in ascending material ID order. Select one to open its course and focus the material in **Learn**. This action does not modify progress or send a chat.
+
 ## API overview
 
 | Method and path | Purpose |
@@ -143,6 +152,8 @@ Selection does not authenticate anyone. Anyone with API access can see demo name
 | `GET /api/courses` | List courses |
 | `GET /api/courses/{id}/materials` | List the materials of a course |
 | `GET /api/learners` | List synthetic learner IDs and display names only |
+| `GET /api/learners/{learnerId}/dashboard` | Return the learner ID, available course count, overall and per-course progress, and recommendations |
+| `GET /api/learners/{learnerId}/recommendations` | Return up to three entries with `materialId`, `materialTitle`, `courseId` and `courseTitle`, or an empty list if none qualify |
 | `GET /api/learners/{learnerId}/courses/{courseId}/progress` | One entry per material with learner, course and material IDs, status and last modification time |
 | `PUT /api/learners/{learnerId}/courses/{courseId}/progress/{materialId}` | Save a status using a JSON body such as `{"status":"IN_PROGRESS"}` |
 | `POST /api/chat` | Start a chat or continue one owned by this browser |
@@ -161,6 +172,8 @@ Admin requests need the header `X-Admin-Key`. A missing or wrong key returns 401
 | `GET, PUT, DELETE /api/admin/learners/{id}` | View or update a learner, or delete that learner and their progress, sessions, messages and citations |
 
 Learner names must contain 1–255 characters after trimming. The service trims and lowercases email addresses, requires a valid address of at most 254 characters and returns 409 on a duplicate. The learner response also contains `id` and `createdAt`. Progress updates require an existing learner and a material in the specified course. Missing or mismatched resources return 404 and invalid states return 400.
+
+Both dashboard and recommendation reads are public prototype endpoints. They return 404 for an unknown learner and use `Cache-Control: no-store` on success. The [Phase 5 report](LearnOBot_Phase_5_Final_Report.md) describes the response fields and isolated verification.
 
 Chat request:
 
@@ -200,20 +213,28 @@ These checks can reject valid paraphrases and accept misleading excerpts. They c
 
 Settings are in `application.properties` under `rag.`. Chunks uploaded before vector search existed are embedded automatically when the backend starts. To see what the retriever finds for a question, call `GET /api/admin/rag/search?courseId=1&q=what is a loop` with the `X-Admin-Key` header.
 
-## Tests
+## Offline tests
 
+Run each block from the repository root in a fresh PowerShell window with dependencies already cached.
 
 ```powershell
 cd backend
-.\mvnw.cmd clean test
+$env:SPRING_DATASOURCE_URL = 'disabled'
+$env:GROQ_API_KEY = $null
+.\mvnw.cmd -o "-Dpdfbox.fontcache=target" test
 ```
 
-The database variables must be set, because one test starts the whole application. The live Groq test runs only if `GROQ_API_KEY` is set, and is skipped otherwise.
+This skips the isolated database tests and live Groq. Archive any needed Surefire results before another run replaces them.
 
 ```powershell
 cd frontend
-npm run build
+npm.cmd test
+npm.cmd run lint
+npm.cmd run build
+node tests/dashboard.browser.mjs
 ```
+
+The browser check uses headless Chrome, a loopback server and synthetic responses. Set `CHROME_PATH` if Chrome is installed outside its standard Windows location.
 
 ## Project layout
 
@@ -235,7 +256,7 @@ frontend/src/
 ## Known limits
 
 - There is no student login. A browser profile shares one chat credential for up to 30 days. Clearing cookies or reaching expiry ends server access. Local transcripts can remain readable on a shared profile. Use synthetic data only.
-- Progress is stored on the server. Dashboard message counts for a selected learner cover chats opened in the current visit. Study suggestions still use simple rules.
+- Progress is stored on the server. Chat statistics are separate. Message counts for a selected learner cover chats opened in the current visit. Reopen the dashboard to see changes made elsewhere.
 - Vectors are made with a local hashing embedder, not a neural model. Word forms (loop, looping) and a few programming synonyms (function = method) match, but unrelated words that mean the same thing do not.
 - Cross-origin requests are allowed only from `http://localhost:5173`. Change this before hosting the app.
 

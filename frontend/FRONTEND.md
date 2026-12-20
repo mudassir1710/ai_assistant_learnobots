@@ -37,8 +37,8 @@ and receive AI-generated answers with source references.
 - Admin course management.
 - Course material upload and validation.
 - In-memory admin credential handling.
-- Learner activity dashboard.
-- Rule-based study recommendations.
+- Dashboard with saved material counts, progress bars and separate chat statistics.
+- Rule-based study recommendations that open the matching material in Learn.
 - Responsive mobile layouts.
 
 ## Frontend Architecture
@@ -52,7 +52,7 @@ and receive AI-generated answers with source references.
 - index.css: Application styling.
 - ChatView.tsx: Learner chat interface.
 - AdminView.tsx: Admin management interface.
-- DashboardView.tsx: Learner activity dashboard.
+- `DashboardView.tsx` loads one dashboard per selected learner and visit. Anonymous mode reads the public catalog and local conversations only.
 - Sidebar.tsx: Course and conversation navigation.
 - Composer.tsx: Question input interface.
 - Message.tsx: Chat message rendering.
@@ -127,11 +127,11 @@ Backend authorization and validation remain necessary.
 ## Current Limitations
 
 - Anonymous statistics use browser storage. Linked message counts include chats opened during the current visit.
-- Recommendations are rule-based.
+- Recommendations use the course with the fewest completed materials among courses with unfinished work. A lower course ID breaks ties. The first three incomplete material IDs are shown in ascending order.
 - Selection is for synthetic learners only. Anyone can view or change demo progress. The browser cookie is required for linked chats and is shared across users of the same browser profile.
 - Reloading starts anonymously. Select the demo learner again to fetch linked session summaries. Saved messages include their original grounding flag. Historical citation details are absent from the current message API.
 - AI responses require a configured backend AI service.
-- Full browser and API integration testing is pending.
+- Run `node tests/dashboard.browser.mjs` after building to check navigation and learner switching in Chrome with simulated API responses. This check does not connect to MySQL.
 - Dependency security audit findings require review.
 
 ## Version Control
