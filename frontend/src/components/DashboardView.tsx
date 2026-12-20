@@ -2,32 +2,21 @@ import { useEffect, useState } from 'react'
 import { getCourses } from '../api'
 import { loadConversations } from '../storage'
 import { messageOf } from '../lib/format'
-import type { Course, Conversation } from '../types'
+import type { Course } from '../types'
 
 interface Props {
-  isActive: boolean
   onLearn: () => void
 }
 
-export default function DashboardView({
-  isActive,
-  onLearn,
-}: Props) {
+export default function DashboardView({ onLearn }: Props) {
   const [courses, setCourses] = useState<Course[]>([])
-  const [conversations, setConversations] =
-    useState<Conversation[]>([])
+  const [conversations] = useState(loadConversations)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!isActive) return
-
     let cancelled = false
-
-    setLoading(true)
-    setError(null)
-    setConversations(loadConversations())
 
     getCourses()
       .then((list) => {
@@ -43,7 +32,7 @@ export default function DashboardView({
     return () => {
       cancelled = true
     }
-  }, [isActive])
+  }, [])
 
   const messages = conversations.flatMap(
     (conversation) => conversation.messages

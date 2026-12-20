@@ -5,18 +5,21 @@ import { Icon } from './Icons'
 import { Message } from './Message'
 import { Sidebar } from './Sidebar'
 import { SourcesPanel } from './SourcesPanel'
-import { ApiError, getCourseMaterials, getCourses, sendChat } from '../api'
+import { ApiError, getCourses, sendChat } from '../api'
 import { messageOf, uid } from '../lib/format'
 import { loadConversations, saveConversations } from '../storage'
-import type { ChatMsg, Conversation, Course, Material } from '../types'
+import type { ChatMsg, Conversation, Course } from '../types'
+
+// Capture identity and time once per message, before React can replay a state updater.
+function createMessage(fields: Omit<ChatMsg, 'id'>) {
+  return { message: { id: uid(), ...fields }, timestamp: Date.now() }
+}
 
 export default function ChatView({ isActive }: { isActive: boolean }) {
   const [courses, setCourses] = useState<Course[]>([])
   const [coursesLoading, setCoursesLoading] = useState(true)
   const [coursesError, setCoursesError] = useState<string | null>(null)
   const [courseId, setCourseId] = useState<number | null>(null)
-  const [materials, setMaterials] = useState<Material[] | null>(null)
-  const [materialsError, setMaterialsError] = useState<string | null>(null)
   const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations())
   const [activeId, setActiveId] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -55,26 +58,6 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
       cancelled = true
     }
   }, [isActive])
-
-  useEffect(() => {
-    if (!isActive || courseId === null) return
-
-    let cancelled = false
-    setMaterials(null)
-    setMaterialsError(null)
-
-    getCourseMaterials(courseId)
-      .then((list) => {
-        if (!cancelled) setMaterials(list)
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setMaterialsError(messageOf(e))
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [courseId, isActive])
 
   useEffect(() => {
     saveConversations(conversations)
@@ -149,17 +132,16 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
     setSourcesOpen(true)
   }
 
-  async function send(text: string) {
+  async function handleSend(text: string) {
     if (courseId === null || sending || active?.readOnly) return
 
     const clean = text.trim()
     if (!clean) return
 
-    const userMsg: ChatMsg = {
-      id: uid(),
+    const { message: userMsg, timestamp: sentAt } = createMessage({
       role: 'user',
       content: clean,
-    }
+    })
 
     const sessionId = active?.sessionId ?? null
     let convId = active?.id ?? null
@@ -173,7 +155,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
         sessionId: null,
         courseId,
         title: clean.slice(0, 60),
-        updatedAt: Date.now(),
+        updatedAt: sentAt,
         messages: [userMsg],
       }
 
@@ -188,7 +170,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
             ? {
                 ...c,
                 messages: [...c.messages, userMsg],
-                updatedAt: Date.now(),
+                updatedAt: sentAt,
               }
             : c
         )
@@ -206,13 +188,12 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
         learnerId: null,
       })
 
-      const botMsg: ChatMsg = {
-        id: uid(),
+      const { message: botMsg, timestamp: receivedAt } = createMessage({
         role: 'assistant',
         content: reply.answer,
         grounded: reply.grounded,
         sources: reply.sources,
-      }
+      })
 
       setConversations((list) =>
         list.map((c) =>
@@ -221,7 +202,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
                 ...c,
                 sessionId: reply.sessionId ?? c.sessionId,
                 messages: [...c.messages, botMsg],
-                updatedAt: Date.now(),
+                updatedAt: receivedAt,
               }
             : c
         )
@@ -312,12 +293,11 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
               </p>
             )}
 
-            {course && messages.length === 0 && (
+            {isActive && course && messages.length === 0 && (
               <EmptyState
+                key={course.id}
                 course={course}
-                materials={materials}
-                materialsError={materialsError}
-                onAsk={send}
+                onAsk={handleSend}
               />
             )}
 
@@ -351,7 +331,7 @@ export default function ChatView({ isActive }: { isActive: boolean }) {
           <Composer
             disabled={sending}
             placeholder={`Ask a question about ${course.title}`}
-            onSend={send}
+            onSend={handleSend}
           />
         )}
       </main>

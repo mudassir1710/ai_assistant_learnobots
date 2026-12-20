@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Icon } from './Icons'
 import {
@@ -27,7 +27,7 @@ export default function AdminView() {
 
   const [courses, setCourses] = useState<Course[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [materials, setMaterials] = useState<Material[]>([])
+  const [materials, setMaterials] = useState<Material[] | null>(null)
 
   const [newTitle, setNewTitle] = useState('')
   const [newDesc, setNewDesc] = useState('')
@@ -57,6 +57,14 @@ export default function AdminView() {
     setFileInputKey((k) => k + 1)
   }
 
+  function selectCourse(id: number | null) {
+    if (id === selectedId) return
+    setSelectedId(id)
+    setMaterials(null)
+    setConfirmMaterial(null)
+    clearFile()
+  }
+
   useEffect(() => {
     const stored = getAdminKey()
     if (!stored) return
@@ -81,33 +89,13 @@ export default function AdminView() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!unlocked || selectedId === null) {
-      setMaterials([])
-      return
-    }
-    let cancelled = false
-    setMaterials([])
-    adminListMaterials(adminKey, selectedId)
-      .then((list) => {
-        if (!cancelled) setMaterials(list)
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) handleError(e)
-      })
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unlocked, selectedId, adminKey])
-
   function lock(message?: string) {
     clearAdminKey()
     setKey('')
     setUnlocked(false)
     setCourses([])
-    setMaterials([])
     setSelectedId(null)
+    setMaterials(null)
     clearFile()
     setNotice(message ? { kind: 'error', text: message } : null)
   }
@@ -119,6 +107,25 @@ export default function AdminView() {
       setNotice({ kind: 'error', text: messageOf(e) })
     }
   }
+
+  const onMaterialsError = useEffectEvent(handleError)
+
+  useEffect(() => {
+    if (!unlocked || selectedId === null) return
+    let cancelled = false
+    adminListMaterials(adminKey, selectedId)
+      .then((list) => {
+        if (!cancelled) setMaterials(list)
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return
+        setMaterials([])
+        onMaterialsError(e)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [unlocked, selectedId, adminKey])
 
   async function run(action: () => Promise<void>, okText?: string) {
     setBusy(true)
@@ -144,7 +151,7 @@ export default function AdminView() {
       setAdminKey(candidate)
       setKey(candidate)
       setCourses(list)
-      setSelectedId(list[0]?.id ?? null)
+      selectCourse(list[0]?.id ?? null)
       setUnlocked(true)
       setKeyInput('')
     } catch (err) {
@@ -160,7 +167,7 @@ export default function AdminView() {
     void run(async () => {
       const created = await adminCreateCourse(adminKey, { title: newTitle, description: newDesc })
       setCourses((list) => [...list, created])
-      setSelectedId(created.id)
+      selectCourse(created.id)
       setNewTitle('')
       setNewDesc('')
     }, 'Course added.')
@@ -189,20 +196,20 @@ export default function AdminView() {
       await adminDeleteCourse(adminKey, id)
       const rest = courses.filter((c) => c.id !== id)
       setCourses(rest)
-      if (selectedId === id) setSelectedId(rest[0]?.id ?? null)
+      if (selectedId === id) selectCourse(rest[0]?.id ?? null)
       setConfirmCourse(null)
     }, 'Course and its materials, progress and chats were deleted.')
   }
 
   function upload(e: FormEvent) {
     e.preventDefault()
-    if (busy || !file || fileError || selectedId === null) return
+    if (busy || !file || fileError || materials === null || selectedId === null) return
     const target = selectedId
     const chosen = file
     setUploading(true)
     void run(async () => {
       const created = await adminUploadMaterial(adminKey, target, chosen, fileTitle)
-      setMaterials((list) => [...list, created])
+      setMaterials((list) => list && [...list, created])
       clearFile()
     }, 'Material uploaded and indexed for search.').finally(() => setUploading(false))
   }
@@ -210,7 +217,7 @@ export default function AdminView() {
   function removeMaterial(id: number) {
     void run(async () => {
       await adminDeleteMaterial(adminKey, id)
-      setMaterials((list) => list.filter((m) => m.id !== id))
+      setMaterials((list) => list && list.filter((m) => m.id !== id))
       setConfirmMaterial(null)
     }, 'Material deleted.')
   }
@@ -321,7 +328,7 @@ export default function AdminView() {
                   ) : (
                     <>
                       <div className="course-row__main">
-                        <button type="button" className="course-pick" disabled={busy} onClick={() => { clearFile(); setSelectedId(c.id) }}>
+                        <button type="button" className="course-pick" disabled={busy} onClick={() => selectCourse(c.id)}>
                           <strong>{c.title}</strong>
                           <span>{c.description || 'No description'}</span>
                         </button>
@@ -391,14 +398,16 @@ export default function AdminView() {
                     <label htmlFor="file-title">Title (optional, defaults to the file name)</label>
                     <input id="file-title" className="input" disabled={busy} value={fileTitle} maxLength={255} onChange={(e) => setFileTitle(e.target.value)} />
                   </div>
-                  <button type="submit" className="btn btn--primary" disabled={busy || !file || Boolean(fileError)}>
+                  <button type="submit" className="btn btn--primary" disabled={busy || materials === null || !file || Boolean(fileError)}>
                     <Icon name="upload" />
                     {uploading ? 'Uploading...' : 'Upload'}
                   </button>
                   {uploading && <p className="muted" role="status">Uploading and indexing your document...</p>}
                 </form>
 
-                {materials.length === 0 ? (
+                {materials === null ? (
+                  <p className="muted" role="status">Loading materials...</p>
+                ) : materials.length === 0 ? (
                   <p className="muted">No materials uploaded for this course yet.</p>
                 ) : (
                   <div className="table-wrap">

@@ -103,10 +103,9 @@ export default function App() {
         </div>
 
         <div className="view" hidden={tab !== 'dashboard'}>
-          <DashboardView
-            isActive={tab === 'dashboard'}
-            onLearn={() => setTab('learn')}
-          />
+          {tab === 'dashboard' && (
+            <DashboardView onLearn={() => setTab('learn')} />
+          )}
         </div>
 
         <div className="view" hidden={tab !== 'admin'}>

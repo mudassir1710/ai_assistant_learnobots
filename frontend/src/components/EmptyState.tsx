@@ -1,11 +1,11 @@
+import { useEffect, useState } from 'react'
+import { getCourseMaterials } from '../api'
 import { Icon } from './Icons'
 import type { Course, Material } from '../types'
-import { formatSize } from '../lib/format'
+import { formatSize, messageOf } from '../lib/format'
 
 interface Props {
   course: Course
-  materials: Material[] | null
-  materialsError: string | null
   onAsk: (question: string) => void
 }
 
@@ -27,12 +27,26 @@ function starters(course: Course, materials: Material[]): string[] {
   return questions
 }
 
-export function EmptyState({
-  course,
-  materials,
-  materialsError,
-  onAsk,
-}: Props) {
+export function EmptyState({ course, onAsk }: Props) {
+  const [materials, setMaterials] = useState<Material[] | null>(null)
+  const [materialsError, setMaterialsError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getCourseMaterials(course.id)
+      .then((list) => {
+        if (!cancelled) setMaterials(list)
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setMaterialsError(messageOf(e))
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [course.id])
+
+
   const materialCount = materials?.length ?? 0
 
   return (
