@@ -82,12 +82,14 @@ The variables last only as long as the window stays open. If you open a new wind
 
 ## 3. Start the backend
 
+For Phase 2B verification, use the [isolated test and offline browser instructions](LearnOBot_Phase_2B_Final_Report.md) instead of the default database. Chat normally requires HTTPS. For local HTTP development only, opt in and bind the server to loopback.
+
 ```powershell
 cd backend
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--server.address=127.0.0.1 --chat.allow-loopback-http=true"
 ```
 
-On macOS or Linux, use `./mvnw spring-boot:run`.
+On macOS or Linux, use `./mvnw` with the same arguments.
 
 Wait for `Started BackendApplication`. The backend runs at http://localhost:8080. Check it at http://localhost:8080/api/health.
 
@@ -103,7 +105,7 @@ npm run dev
 
 If PowerShell says scripts are disabled, use `npm.cmd` instead of `npm`.
 
-Open http://localhost:5173. To use a different backend address, create `frontend/.env` with `VITE_API_URL=http://your-server:8080`.
+Open http://localhost:5173. Use `VITE_API_URL=http://localhost:8080` for local HTTP. Check inherited environment variables before building. Keep both browser URLs on `localhost` so the browser can send its chat cookie. For same-origin HTTPS, set `VITE_API_URL` to the site origin.
 
 ## 5. First use
 
@@ -129,9 +131,9 @@ The answer should show **Verified from course material** and a source chip such 
 | `GET /api/health` | Backend status |
 | `GET /api/courses` | List courses |
 | `GET /api/courses/{id}/materials` | List the materials of a course |
-| `POST /api/chat` | Ask a question |
-| `GET /api/chat/sessions?learnerId=` | List the sessions of a learner |
-| `GET /api/chat/sessions/{id}/messages` | Messages of a session |
+| `POST /api/chat` | Start a chat or continue one owned by this browser |
+| `GET /api/chat/sessions?learnerId=` | This browser's active sessions for the specified learner |
+| `GET /api/chat/sessions/{id}/messages?learnerId=` | This browser's messages for that linked learner and session |
 
 Admin requests need the header `X-Admin-Key`. A missing or wrong key returns 401.
 
@@ -159,7 +161,9 @@ Chat response:
 }
 ```
 
-Errors always look like `{ "error": "message" }`. Status codes: 400 invalid input, 401 wrong admin key, 403 not your session, 404 not found, 429 AI rate limit, 503 AI service unavailable.
+Chat POSTs require JSON and an Origin of `http://localhost:5173` or the same HTTPS origin. Use `credentials: 'include'` for cross-origin chat requests. The browser receives a host-only HttpOnly cookie on a successful first chat. Continue with the same course and learner (including null). Learner history excludes anonymous sessions. A missing, expired or mismatched credential or a session created before Phase 2B requires starting a new chat.
+
+Controller errors use `{ "error": "message" }`. Common statuses include 400 for invalid input, 401 for an incorrect admin key, 403 for denied chat access, 404 for a missing resource, 415 for unsupported media, 429 for AI rate limiting and 503 for service unavailability.
 
 ## How retrieval works
 
@@ -210,7 +214,7 @@ frontend/src/
 
 ## Known limits
 
-- There is no student login. The chat history shown in the browser is stored in that browser only.
+- There is no student login. A browser profile shares one chat credential for up to 30 days. Clearing cookies or reaching expiry ends server access. Local transcripts can remain readable on a shared profile. Use synthetic data only.
 - Learner progress and study recommendations are not built yet. The database tables for them exist.
 - Vectors are made with a local hashing embedder, not a neural model. Word forms (loop, looping) and a few programming synonyms (function = method) match, but unrelated words that mean the same thing do not.
 - Cross-origin requests are allowed only from `http://localhost:5173`. Change this before hosting the app.
