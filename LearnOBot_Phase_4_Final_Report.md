@@ -2,7 +2,7 @@
 
 20 December 2026 · `integration/five-hour-sprint` · Local commits only
 
-**Implementation and offline regression passed. Isolated MySQL verification is pending.** FR-44 remains partial under the approved anonymous chat policy. Phase 4 is ready for independent review.
+**Phase 4 accepted after offline and isolated MySQL verification passed.** FR-44 remains partial under the approved anonymous chat policy.
 
 ## Baseline and checkpoints
 
@@ -48,11 +48,13 @@ Admin routes require `X-Admin-Key`. Names are trimmed and limited to 255 charact
 | `frontend` · `npm.cmd test`, `npm.cmd run lint`, `npm.cmd run build` | **48 passed** in 4 files, 0 failed or skipped. Lint passed without warnings. TypeScript and Vite production build passed. |
 | Production UI in headless Chrome, simulated responses and blocked external connections | Desktop and 375 px mobile checks passed. Covered CRUD, duplicate handling, confirmation and cancellation, locking, progress save and rejection, learner and course switching, delayed history, retry, draft clearing, dashboard isolation and return to anonymous mode after deletion. The temporary helper is in ignored build output. |
 
-Eight skipped entries belong to five MySQL classes. Surefire counts the disabled parameterized chat rollback test once. The ninth skip is live Groq. No database or live Groq access occurred during this phase. Live performance and restart behavior remain unmeasured. No dependencies changed. The nine moderate development findings from Phase 2 were not re-audited.
+Eight skipped entries belong to five MySQL classes. Surefire counts the disabled parameterized chat rollback test once. The ninth skip is live Groq. The separate isolated run covered the database cases. Live Groq remained disabled. Live performance and restart behavior remain unmeasured. No dependencies changed. The nine moderate development findings from Phase 2 were not re-audited.
 
-## Pending MySQL verification
+## Isolated MySQL verification
 
-Use a fresh PowerShell window and the dedicated sprint account only. The password prompt is local. Expect **nine cases** with both chat rollback variants enabled. The three new cases check persistence across transactions, uniqueness under concurrent writes, and rollback followed by targeted deletion while preserving other records and the shared file.
+**BUILD SUCCESS** with 9 tests run, **9 passed**, 0 failures, 0 errors and 0 skipped. Mudassir ran the batch on `learnobotsprinttest` as `learnobots_sprint`. The five saved Surefire reports confirm one startup test, one repository test, two chat rollback cases, two material transaction cases and three learner transaction cases. These covered persistence across transactions, concurrent updates and rollback followed by targeted deletion while preserving other records and the shared file.
+
+To reproduce the run, use a fresh PowerShell window and the dedicated sprint account. The password prompt is local.
 
 ```powershell
 Set-Location 'C:\Users\Mudassir\LearnOBot-Development\LearnOBot-FinalSprint\backend'
@@ -77,4 +79,4 @@ Java groups omit `.java` and the shared `com/learnobots/backend/` package prefix
 - Frontend under `frontend/src` · `App.tsx`, `api.ts`, `api.test.ts`, `types.ts`, `storage.ts`, `storage.test.ts`, `index.css`, `lib/{history.ts,history.test.ts}`, `components/{AdminView,ChatView,DashboardView,EmptyState,LearnerAdmin,LearnerPicker,Sidebar}.tsx`.
 - Documentation · `LearnOBot_Phase_3_Final_Report.md`, `README.md`, `frontend/FRONTEND.md` and `LearnOBot_Phase_4_Final_Report.md`.
 
-The final working tree is clean. The documentation commit follows the tested implementation. Run `git log -1 --format=%H -- LearnOBot_Phase_4_Final_Report.md` to identify it. No branch changes, publication or pull request occurred. Any GitHub publication requires Mudassir’s explicit approval, including the branch name and pull request title.
+The final working tree is clean. Commit `712d4e27e20b00557fba37de7d2031707a3a453d` added the initial report. Run `git log -1 --format=%H -- LearnOBot_Phase_4_Final_Report.md` for the latest report SHA. No branch changes, publication or pull request occurred. Any GitHub publication requires Mudassir’s explicit approval, including the branch name and pull request title.
