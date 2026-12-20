@@ -147,7 +147,8 @@ public class MaterialService {
     // FR-38: remove the file, its chunks, its progress records and the sources pointing to it.
     @Transactional
     public void delete(Long id) {
-        Material m = find(id);
+        Material m = materialRepository.findForDeletionById(id)
+                .orElseThrow(() -> new NoSuchElementException("Material not found."));
         sourceRepository.deleteAll(sourceRepository.findByMaterialId(id));
         progressRepository.deleteAll(progressRepository.findByMaterialId(id));
         chunkRepository.deleteByMaterialId(id);

@@ -62,7 +62,8 @@ class OfflineChatServer {
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
-    @Import({ChatController.class, ChatOwnership.class, ChatService.class, HealthController.class,
+    @Import({ChatController.class, ChatOwnership.class, ChatService.class, ChatTurnPersistence.class,
+            HealthController.class,
             CourseController.class, CourseMaterialController.class})
     static class Config {
         @Bean CourseRepository courses() {
@@ -71,6 +72,7 @@ class OfflineChatServer {
             ReflectionTestUtils.setField(course, "id", 1L);
             when(courses.findAll()).thenReturn(List.of(course));
             when(courses.existsById(1L)).thenReturn(true);
+            when(courses.findForChatById(1L)).thenReturn(Optional.of(course));
             return courses;
         }
 
@@ -92,6 +94,8 @@ class OfflineChatServer {
                 return row;
             });
             when(sessions.findById(anyLong())).thenAnswer(call ->
+                    Optional.ofNullable(rows.get(call.getArgument(0, Long.class))));
+            when(sessions.findForUpdateById(anyLong())).thenAnswer(call ->
                     Optional.ofNullable(rows.get(call.getArgument(0, Long.class))));
             when(sessions.findActiveOwnerExpiry(any(), any())).thenAnswer(call ->
                     rows.values().stream().filter(s -> active(s, call.getArgument(0), call.getArgument(1)))
@@ -135,6 +139,7 @@ class OfflineChatServer {
         }
 
         @Bean CourseRetriever retriever() { return mock(CourseRetriever.class); }
+        @Bean MaterialRepository materialRepository() { return mock(MaterialRepository.class); }
         @Bean MaterialService materials() { return mock(MaterialService.class); }
         @Bean MessageSourceRepository sources() { return mock(MessageSourceRepository.class); }
     }

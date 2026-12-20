@@ -5,6 +5,9 @@ import com.learnobots.backend.dto.ChatResponse;
 import com.learnobots.backend.entity.ChatMessage;
 import com.learnobots.backend.entity.ChatSession;
 import com.learnobots.backend.entity.MessageSource;
+import com.learnobots.backend.entity.Course;
+import com.learnobots.backend.entity.Material;
+import org.springframework.dao.DataIntegrityViolationException;
 import com.learnobots.backend.repository.*;
 import com.learnobots.backend.security.ChatOwnership.Owner;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,8 +55,13 @@ class ChatServiceTest {
         });
         when(messages.save(any(ChatMessage.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        service = new ChatService(groq, courses, retriever, learners,
-                sessions, messages, sources);
+        when(courses.findForChatById(1L)).thenReturn(Optional.of(new Course()));
+        MaterialRepository materials = mock(MaterialRepository.class);
+        Material material = new Material();
+        material.setCourseId(1L);
+        when(materials.findForChatById(7L)).thenReturn(Optional.of(material));
+        service = new ChatService(groq, retriever, sessions, messages,
+                new ChatTurnPersistence(courses, learners, sessions, messages, sources, materials));
     }
 
     @Test
@@ -111,6 +119,7 @@ class ChatServiceTest {
         existing.setOwnership(owner.tokenHash(), owner.expiresAt());
         ReflectionTestUtils.setField(existing, "id", 7L);
         when(sessions.findById(7L)).thenReturn(Optional.of(existing));
+        when(sessions.findForUpdateById(7L)).thenReturn(Optional.of(existing));
         return existing;
     }
 
@@ -157,6 +166,40 @@ class ChatServiceTest {
         when(courses.existsById(1L)).thenReturn(true);
         when(groq.generateAnswer(isNull(), anyList(), eq("Hi")))
                 .thenThrow(new IllegalStateException("Offline"));
+        assertThrows(IllegalStateException.class,
+                () -> service.chat(new ChatRequest(1L, "Hi", null, null), owner));
+        verifyNoInteractions(sessions, messages, sources);
+    }
+
+    @Test
+    void failedCitationWritePropagatesInsteadOfReturningSuccess() {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(retriever.retrieve(1L, "Hi")).thenReturn(List.of(new RetrievedPassage(7L, "Notes", 1, "Hi")));
+        when(groq.generateAnswer(anyString(), anyList(), eq("Hi"))).thenReturn("Answer");
+        when(sources.save(any())).thenThrow(new DataIntegrityViolationException("synthetic failure"));
+        assertThrows(DataIntegrityViolationException.class,
+                () -> service.chat(new ChatRequest(1L, "Hi", null, null), owner));
+        verify(messages, times(2)).save(any());
+    }
+
+    @Test
+    void changedOwnerDuringGenerationPreventsContinuation() {
+        existingSession(null);
+        when(courses.existsById(1L)).thenReturn(true);
+        when(sessions.findForUpdateById(7L)).thenReturn(Optional.of(new ChatSession()));
+        when(groq.generateAnswer(isNull(), anyList(), eq("Hi"))).thenReturn("Answer");
+        assertThrows(ForbiddenException.class,
+                () -> service.chat(new ChatRequest(1L, "Hi", 7L, null), owner));
+        verify(groq).generateAnswer(isNull(), anyList(), eq("Hi"));
+        verify(messages, never()).save(any());
+    }
+
+    @Test
+    void failedFallbackDoesNotSaveTheMarkerOrQuestion() {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(retriever.retrieve(1L, "Hi")).thenReturn(List.of(new RetrievedPassage(7L, "Notes", 1, "Hi")));
+        when(groq.generateAnswer(anyString(), anyList(), eq("Hi"))).thenReturn("[[NOT_FOUND]]");
+        when(groq.generateAnswer(isNull(), anyList(), eq("Hi"))).thenThrow(new IllegalStateException());
         assertThrows(IllegalStateException.class,
                 () -> service.chat(new ChatRequest(1L, "Hi", null, null), owner));
         verifyNoInteractions(sessions, messages, sources);

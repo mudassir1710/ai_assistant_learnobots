@@ -65,7 +65,7 @@ public class CourseAdminService {
     // FR-36: deleting a course also deletes everything that belongs to it.
     @Transactional
     public void delete(Long id) {
-        if (!courseRepository.existsById(id)) {
+        if (courseRepository.findForDeletionById(id).isEmpty()) {
             throw new NoSuchElementException("Course not found.");
         }
         for (ChatSession s : sessionRepository.findByCourseId(id)) {

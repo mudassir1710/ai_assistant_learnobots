@@ -63,7 +63,7 @@ class CourseAuthorizationTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).build();
         when(courses.findAll()).thenReturn(List.of(stored));
         when(courses.findById(1L)).thenReturn(Optional.of(stored));
-        when(courses.existsById(1L)).thenReturn(true);
+        when(courses.findForDeletionById(1L)).thenReturn(Optional.of(stored));
         when(courses.save(any(Course.class))).thenAnswer(call -> call.getArgument(0));
     }
 

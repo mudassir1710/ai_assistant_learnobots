@@ -4,9 +4,7 @@ import com.learnobots.backend.entity.ChatSession;
 import com.learnobots.backend.repository.ChatSessionRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
@@ -17,9 +15,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // Run only in the dedicated schema. The transaction rolls back all synthetic rows.
-@EnabledIfEnvironmentVariable(named = "SPRING_DATASOURCE_URL",
-        matches = "jdbc:mysql://localhost:3306/learnobots_phase2b_test")
-@SpringBootTest(properties = "spring.datasource.url=jdbc:mysql://localhost:3306/learnobots_phase2b_test")
+@SprintMysqlTest
 @Transactional
 class ChatSessionRepositoryTests {
     @Autowired ChatSessionRepository sessions;

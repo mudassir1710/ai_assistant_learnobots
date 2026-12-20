@@ -1,7 +1,9 @@
 package com.learnobots.backend.repository;
 
 import com.learnobots.backend.entity.ChatSession;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import java.time.Instant;
 import java.util.List;
@@ -16,4 +18,7 @@ public interface ChatSessionRepository extends JpaRepository<ChatSession, Long> 
             Long learnerId, byte[] tokenHash, Instant now);
 
     List<ChatSession> findByCourseId(Long courseId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<ChatSession> findForUpdateById(Long id);
 }
