@@ -2,9 +2,9 @@
 
 20 December 2026 · Phase 6 · `integration/five-hour-sprint` · Local review only
 
-**Decision: ready for independent review. Hold final acceptance and publication.** Offline regression, simulated browser checks and the rejection benchmark passed. This revision still needs the isolated MySQL batch and live Groq demonstration. The anonymous-chat policy remains a documented exception. The prototype is unsuitable for real student data.
+**Ready for independent review. Hold final acceptance and publication.** All 12 isolated MySQL tests passed, alongside offline regression, simulated browser checks and the rejection benchmark. Live Groq verification and normal response timing remain pending. The prototype is unsuitable for real student data.
 
-The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) assesses all 66 SRS v1.1 requirements. **53 verified, 12 partial, 1 pending.** No failed or unassessed rows. Verified refers to the test boundary in each row. See the [demonstration and verification runbook](LearnOBot_Demo_Runbook.md) for reproduction and viva topics.
+The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) assesses all 66 SRS v1.1 requirements. **62 verified, 3 partial, 1 pending.** No failed or unassessed rows. Verified refers to the test boundary in each row. See the [demonstration and verification runbook](LearnOBot_Demo_Runbook.md) for reproduction and viva topics.
 
 ## Evidence and revision
 
@@ -14,6 +14,7 @@ The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) assesse
 | `41a74d480a39e267894d98de14d58d367113ecab` | Clean Phase 6 starting HEAD after Phase 5 verification documentation |
 | `b638631de4b5997cda241190e33552ee89531ba3` | **Final application implementation**, including code fixes, regression tests and the local HTTP timing fixture |
 | `8d52fe0e9c6d2b173e414629a7e73db43c7d5f7b` | **Final executable checkpoint**, adding the opt-in live measurement runner. Subsequent changes are documentation only. |
+| `6717072e4dfdccec69192feed8f758ccb97367c0` | Documentation HEAD at the time of the consolidated MySQL run. Application and test code unchanged since the executable checkpoint. |
 
 ## Acceptance checks
 
@@ -25,12 +26,27 @@ The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) assesse
 | Simulated browser L | Passed | Course selection, status, general and grounded labels, citation selection, delayed history and retry, learner CRUD, progress, anonymous isolation, admin lock and 375 px mobile navigation |
 | Simulated browser D | Passed | Dashboard error recovery, navigating to a recommended material, pending progress save, completion, learner switch and delayed response |
 | Real loopback HTTP with synthetic dependencies | **21 of 21 rejected requests under one second** | Real Tomcat and Spring MVC. No provider invocations |
-| Current isolated MySQL | **Pending. Zero cases executed in Phase 6.** | Six classes, 12 expected cases including the new failed-index commit check |
+| Isolated MySQL | **BUILD SUCCESS. 12 passed, 0 failures, 0 errors, 0 skipped** | All six suites passed, including the new failed-index commit, reload and deletion check. |
 | Live Groq and normal response timing | **Pending. Zero samples.** | No outside AI requests. Median, range and compliance percentage unavailable |
 
 The offline commands were `.\mvnw.cmd -o "-Dpdfbox.fontcache=target" test` in `backend` with `SPRING_DATASOURCE_URL=disabled` and the Groq key, DB password and admin key cleared, then `npm.cmd test`, `npm.cmd run lint` and `npm.cmd run build` in `frontend` with `VITE_API_URL=http://localhost:8080`. Eleven skipped entries represent the six MySQL classes. Surefire counts the disabled parameterized chat class once even though it runs two cases when enabled. The remaining skip was live Groq.
 
 Chrome used the built frontend, simulated responses and a page policy blocking network connections. Browser D runs via `node tests/dashboard.browser.mjs` from `frontend`. A and L used temporary CDP helpers `backend/target/phase6-admin.mjs` and `backend/target/phase6-learn.mjs` from the repository root. Those helpers and screenshots are ignored local evidence. The [runbook](LearnOBot_Demo_Runbook.md) includes a manual demonstration. No browser check used a live provider or the actual MySQL server.
+
+### Consolidated MySQL verification
+
+Mudassir ran the [consolidated batch](LearnOBot_Demo_Runbook.md#consolidated-mysql-batch) on 20 December 2026 using `learnobotsprinttest` and `learnobots_sprint`. The six Surefire XML files and their matching text summaries in `backend/target/surefire-reports` agree. The XML files were saved between 22:06:16 and 22:06:23 PKT. All 12 test cases ran on Windows 11 with Java 25.0.1. No case contained a failure, error or skip. These results are separate from the offline suite and supersede the earlier database evidence for this revision.
+
+| Suite | Passed | Verified behavior |
+| --- | ---: | --- |
+| [BackendApplicationTests](backend/src/test/java/com/learnobots/backend/BackendApplicationTests.java) | 1 | The Spring application context loaded against the isolated database. |
+| [ChatSessionRepositoryTests](backend/src/test/java/com/learnobots/backend/ChatSessionRepositoryTests.java) | 1 | Browser ownership, expiry and learner filtering survived a database round trip. |
+| [ChatTransactionTests](backend/src/test/java/com/learnobots/backend/ChatTransactionTests.java) | 2 | When the second cited material was missing, the transaction rolled back the new session. For an existing session, only the failed turn rolled back and earlier messages and citations survived. |
+| [MaterialTransactionTests](backend/src/test/java/com/learnobots/backend/MaterialTransactionTests.java) | 3 | Upload and deletion rollback kept files consistent. After commit and reload, the indexing failure flag and file remained with no chunks. Deletion removed the file and material row. Material deletion preserved messages and course deletion removed dependents. |
+| [LearnerTransactionTests](backend/src/test/java/com/learnobots/backend/LearnerTransactionTests.java) | 3 | Learner details and unique progress survived fresh reads and rollback. Concurrent first writes left one row. Targeted deletion preserved other learners, anonymous history and shared material. |
+| [DashboardMysqlTests](backend/src/test/java/com/learnobots/backend/DashboardMysqlTests.java) | 2 | Progress updates changed totals, percentages and ordered recommendations. Other learners’ progress did not duplicate rows or affect counts. |
+
+The database evidence moves FR-22, FR-36 through FR-40, FR-50, NFR-11 and NFR-13 from partial to verified. FR-31 remains partial because the tests did not assert every stored material field after reload. FR-44 remains partial under the anonymous-chat exception. NFR-8 remains partial because prompt separation alone cannot establish model behavior. NFR-2 awaits live measurements.
 
 ### Performance
 
@@ -54,7 +70,7 @@ NFR-3 uses five seconds to connect and thirty seconds to read on each provider c
 ## Corrections and design reconciliation
 
 - **FR-18 and FR-19.** No qualifying passages gives a general answer. Rejected evidence or an insufficient-evidence marker with retrieved passages adds an explicit course-evidence limitation to the saved answer. Both paths have an empty source list and `grounded=false`. The model receives no tentative answer or retrieved passages in the fallback call.
-- **UC-6 and FR-29.** Local processing failure after storage marks the material with nullable `materials.indexing_failed`. Existing null values have no recorded failure. The application returns 201 with `indexingFailed=true`, displays a warning, writes no partial chunks and excludes that document from grounding. There is no automatic retry. A replacement upload has a separate ID. Storage or database failure still rolls back. The new column will be applied by Hibernate on authorized startup. Oversize multipart exceptions now return 400. The project retains its 10 MiB byte convention.
+- **UC-6 and FR-29.** Local processing failure after storage marks the material with nullable `materials.indexing_failed`. Existing null values have no recorded failure. The application returns 201 with `indexingFailed=true`, displays a warning, writes no partial chunks and excludes that document from grounding. There is no automatic retry. A replacement upload has a separate ID. Storage or database failure still rolls back. The isolated test confirmed that the failure flag survived commit and reload. Oversize multipart exceptions now return 400. The project retains its 10 MiB byte convention.
 - **Progress routes.** Added the canonical learner GET and material PUT in SRS Addendum C alongside the existing course-specific paths. A short PUT resolves the parent course, then reuses the locking and validation checks. The frontend keeps its existing API calls.
 - **Chat and configuration.** Tests cover the 2,000-character limit after trimming, safe 400/404/429/503 wording, tutor instructions, configurable model, token cap and admin-only retrieval preview. Removed the database username fallback and disabled default SQL statement logging.
 - **FR-44.** The approved prototype policy permits null learner IDs on anonymous sessions. They stay anonymous. Continuing a linked session requires the original course, learner and browser cookie. Selection alone provides no proof of identity.
@@ -79,9 +95,9 @@ The file and history checks covered tracked names, added lines and credential pa
 
 ## Release checklist
 
-1. Obtain approval for the dedicated database run and execute the [single MySQL batch](LearnOBot_Demo_Runbook.md#consolidated-mysql-batch). Confirm 12 passes, no skips and the new failed-index persistence case. Earlier evidence is nine passes from Phase 4 and two dashboard passes from Phase 5. The old counts do not cover this revision.
+1. **Completed.** The [consolidated MySQL verification](#consolidated-mysql-verification) passed all 12 cases with no skips.
 2. After explicit live authorization, use the [synthetic demo](LearnOBot_Demo_Runbook.md#authorized-live-demonstration). The local runner passed syntax checks and a simulated response rehearsal. No rehearsal timing counts toward NFR-2. Review answer accuracy, citations, follow-up, history, timings and prompt-injection limitations.
-3. Review the partial rows, including the FR-44 exception and NFR-8, the design differences and the development dependency risk. Approve or remediate before final acceptance. No claim of complete compliance or production readiness is made.
+3. Review FR-31, FR-44 and NFR-8, the design differences and the development dependency risk. Approve or remediate the remaining gaps before final acceptance.
 
 ## Changed files and Git review
 
@@ -92,6 +108,6 @@ The application checkpoint changed 25 files. Java names below omit `.java` and t
 - Frontend changes under `frontend/src` include `api.ts`, `api.test.ts`, `types.ts` and `components/{AdminView,EmptyState}.tsx`. The separate runner is `scripts/Measure-LiveChat.mjs`.
 - Documentation includes `README.md`, `frontend/FRONTEND.md`, `LearnOBot_Phase_5_Final_Report.md`, `LearnOBot_Final_Acceptance_Report.md`, `LearnOBot_Requirements_Traceability_Matrix.md` and `LearnOBot_Demo_Runbook.md`.
 
-Reviewed local history, the integration diff from historical main merge `6003613fdb9e479c43f12298d3de042ca9ea537d`, and the Phase 6 diff from `41a74d4`. The frontend contribution `81720ad` and retrieval merge `6003613` remain ancestors. Maven sources, test fixtures, the tracked dashboard browser test and npm lockfile are included. The wrapper, package manifests and dependency versions are unchanged. Final working tree clean after local commits. Obtain the report commit with `git log -1 --format=%H -- LearnOBot_Final_Acceptance_Report.md`.
+Reviewed local history, the integration diff from historical main merge `6003613fdb9e479c43f12298d3de042ca9ea537d`, and the Phase 6 diff from `41a74d4`. The frontend contribution `81720ad` and retrieval merge `6003613` remain ancestors. Maven sources, test fixtures, the tracked dashboard browser test and npm lockfile are included. The wrapper, package manifests and dependency versions are unchanged. The MySQL evidence update changes only this report and the requirements matrix. Final working tree clean after local commits. Obtain the report commit with `git log -1 --format=%H -- LearnOBot_Final_Acceptance_Report.md`.
 
 **Proposal only.** Branch `release/learnobot-srs-v1.1-review` and PR title **Prepare LearnOBot for SRS v1.1 prototype acceptance**. Mudassir must approve the commit review, branch, PR title and publication before remote action. No branch rename, remote change, push, PR or merge was performed.
