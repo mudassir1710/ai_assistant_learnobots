@@ -2,7 +2,7 @@
 
 20 December 2026 · `integration/five-hour-sprint` · Local commits only
 
-**Recommendations and the learner dashboard are implemented. Offline and simulated browser checks passed.** Two isolated MySQL cases await authorization and execution. Phase 5 awaits independent review.
+**Recommendations and the learner dashboard passed offline, simulated browser and isolated MySQL checks.** Phase 5 awaits independent review.
 
 ## Baseline and checkpoints
 
@@ -15,6 +15,7 @@ The approved Phase 4 implementation `65477d429ca5efef23ccd48edaaf55c9a2eae3a0` i
 | `5ffa89c216fb8c845cb4d83c2283ed934a4fd18b` | Two isolated MySQL tests. Resume point with uncommitted edits to `App.tsx`, `api.ts`, `types.ts` and `EmptyState.tsx` |
 | `4d0490336a0dcd99891c8b531524ddf387b2eeba` | Completed frontend integration, including the four in-progress files |
 | `4904264d36e0af9bbe1863a1690af36730e3b0fa` | Final tested code and automated checks for API behavior, rendering and browser navigation |
+| `77374350dfe2401e822f32b978e189d527041ce6` | Initial Phase 5 report and API documentation before the isolated run |
 
 ## SRS v1.1 traceability
 
@@ -23,7 +24,7 @@ The approved Phase 4 implementation `65477d429ca5efef23ccd48edaaf55c9a2eae3a0` i
 | FR-45 | `RecommendationService` validates the learner and compares absolute completed counts among courses with unfinished materials. Lowest course ID wins a tie. `RecommendationServiceTest` covers ties, unequal percentages, missing rows and learner isolation. |
 | FR-46–47 | `CourseRepository.findStudyRows` orders current courses and materials by ID. The service returns the first three or fewer incomplete materials from one course. `LearnerApiTest` checks JSON, origins, status and cache policy. |
 | FR-48 | Empty and finished courses remain visible but cannot win. No candidates returns an empty list. Rendering tests distinguish empty and finished catalogs. |
-| FR-50 | `DashboardView` shows aggregate and per-course counts, bars and recommendations. It loads a fresh snapshot on entry, waits for pending saves in the active learner view and discards late responses after leaving. Browser tests exercise switching, retry and opening a recommendation in Learn. Real database verification is pending. |
+| FR-50 | `DashboardView` shows aggregate and per-course counts, bars and recommendations. It loads a fresh snapshot on entry, waits for pending saves in the active learner view and discards late responses after leaving. Browser tests exercise switching, retry and opening a recommendation in Learn. Both isolated MySQL tests passed for stored progress, dashboard calculations and learner separation. |
 | FR-39–43, FR-49 | Existing learner management, progress and browser-owned history contracts remain unchanged. The offline regression suite covers the existing APIs. No new administration flow was added. |
 | FR-44 | Partial by approved policy. Anonymous sessions retain a null learner and are never reassigned. Anonymous dashboard visitors see local chat activity and guidance to choose a demo learner. |
 
@@ -46,11 +47,16 @@ Both GET routes validate the learner, return 404 for an unknown ID and use `Cach
 | `frontend` · `node tests/dashboard.browser.mjs` | Headless Chrome passed retry, cross-course navigation, material focus, pending save, completion and switching with a delayed response. |
 | Repository root · `node backend/target/phase5-browser.mjs` | Additional temporary Chrome fixture passed at 1280 × 820 and 375 × 740. Covered anonymous mode, empty courses, navigation from an open chat, deleted material feedback and mobile overflow. The helper and screenshots remain in ignored build output. |
 
-Both browser checks served the production build on loopback, intercepted API calls with synthetic responses and blocked page network connections. No MySQL or live Groq calls were made. Ten offline skips belong to six MySQL classes and one to live Groq. Surefire counts the disabled parameterized rollback test once.
+Both browser checks served the production build on loopback, intercepted API calls with synthetic responses and blocked page network connections. The offline and browser checks made no MySQL or live Groq calls. Ten offline skips belong to six MySQL classes and one to live Groq. Surefire counts the disabled parameterized rollback test once.
 
-## Pending isolated MySQL check
+## Isolated MySQL verification
 
-Only the two new `DashboardMysqlTests` cases remain for this milestone. They check the actual query, stored progress changes, ordering, totals, empty courses and learner separation. Each case creates synthetic records in a rollback transaction. The isolated test configuration uses Hibernate schema update. Run only with explicit authorization in a fresh PowerShell window. Enter the password locally.
+Mudassir ran `DashboardMysqlTests` separately on 20 December 2026. The saved Maven Surefire XML and text reports confirm **2 passed, 0 failures, 0 errors, 0 skipped** in 10.26 seconds.
+
+- `projectedCountsAndRecommendationsFollowStoredProgressAndMaterialOrder` verified the query against stored progress, ordering, counts, percentages, empty courses and the transition to full completion.
+- `anotherLearnersProgressDoesNotCreateOrDuplicateJoinedRows` verified that the same material counted once for each learner and that missing progress counted as not started.
+
+Each case uses synthetic records in a rollback transaction. The isolated test configuration uses Hibernate schema update. To reproduce the run with explicit authorization, use a fresh PowerShell window and enter the password locally.
 
 ```powershell
 Set-Location 'C:\Users\Mudassir\LearnOBot-Development\LearnOBot-FinalSprint\backend'
