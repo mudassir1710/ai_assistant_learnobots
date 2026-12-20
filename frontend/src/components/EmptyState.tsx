@@ -34,6 +34,11 @@ const progressLabels: Record<ProgressStatus, string> = {
   COMPLETED: 'Completed',
 }
 
+function savedAt(progress?: MaterialProgress) {
+  if (!progress?.updatedAt) return null
+  return `Saved ${new Date(progress.updatedAt).toLocaleString()}`
+}
+
 export function EmptyState({ course, learnerId, onAsk }: Props) {
   const [progress, setProgress] = useState<Map<number, MaterialProgress> | null>(null)
   const [progressError, setProgressError] = useState('')
@@ -190,8 +195,7 @@ export function EmptyState({ course, learnerId, onAsk }: Props) {
                         ))}
                       </select>
                       <div className="material__meta" role="status">
-                        {saving === material.id ? 'Saving…' : progress.get(material.id)?.updatedAt &&
-                          `Saved ${new Date(progress.get(material.id)!.updatedAt!).toLocaleString()}`}
+                        {saving === material.id ? 'Saving…' : savedAt(progress.get(material.id))}
                       </div>
                     </div>
                   )}

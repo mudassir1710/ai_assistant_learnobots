@@ -18,6 +18,8 @@ function createMessage(fields: Omit<ChatMsg, 'id'>) {
 
 interface Props {
   isActive: boolean
+  courseId: number | null
+  setCourseId: Dispatch<SetStateAction<number | null>>
   learner: LearnerOption | null
   onSelectLearner: (next: LearnerOption | null) => void
   conversations: Conversation[]
@@ -25,7 +27,7 @@ interface Props {
 }
 
 export default function ChatView({
-  isActive, learner, onSelectLearner, conversations, setConversations,
+  isActive, courseId, setCourseId, learner, onSelectLearner, conversations, setConversations,
 }: Props) {
   const learnerId = learner?.id ?? null
   const [historyLoading, setHistoryLoading] = useState(learnerId !== null)
@@ -36,7 +38,6 @@ export default function ChatView({
   const [courses, setCourses] = useState<Course[]>([])
   const [coursesLoading, setCoursesLoading] = useState(true)
   const [coursesError, setCoursesError] = useState<string | null>(null)
-  const [courseId, setCourseId] = useState<number | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -73,7 +74,7 @@ export default function ChatView({
     return () => {
       cancelled = true
     }
-  }, [isActive])
+  }, [isActive, setCourseId])
 
   useEffect(() => {
     if (learnerId === null) saveConversations(conversations)
@@ -167,6 +168,7 @@ export default function ChatView({
   }
 
   function openConv(id: string) {
+    if (id === activeId && messageError) setMessageAttempt((n) => n + 1)
     setActiveId(id)
     setSidebarOpen(false)
     resetPanel()
