@@ -2,7 +2,7 @@
 
 20 December 2026 · `integration/five-hour-sprint` · Local commits only
 
-**Offline verification passed. Isolated MySQL verification is pending.** The clean baseline `8617b08d18140902fe578498e13ea10cda050653` includes approved Phase 2 implementation `df267aa57e83aeab35bc248abb3cb44bee6ef217` and both documentation commits. The final tested implementation is `4422e0eeab921760acba4c03d47c1b9d009466ae`.
+**Phase 3 accepted. Offline and isolated MySQL verification passed.** The clean baseline `8617b08d18140902fe578498e13ea10cda050653` includes approved Phase 2 implementation `df267aa57e83aeab35bc248abb3cb44bee6ef217` and both documentation commits. The final tested implementation is `4422e0eeab921760acba4c03d47c1b9d009466ae`.
 
 ## Implementation and requirements
 
@@ -22,11 +22,13 @@
 | Frontend in `frontend` · `npm.cmd test`, `npm.cmd run lint`, `npm.cmd run build` | **34 passed**, 0 failed or skipped. Lint reported 0 errors and 0 warnings. TypeScript and Vite build passed. |
 | Headless Chrome using the production build and simulated API responses | Upload, metadata display, blank-title rejection, failed rename and retry, save and deletion passed. The temporary helper was in ignored build output. |
 
-Five skipped entries cover the four MySQL classes below. Surefire counts the disabled parameterized chat class once. The sixth skip was live Groq. The Phase 2 database result predates these changes. No database or live Groq request was made in Phase 3.
+Five offline skips cover the four MySQL classes below. Surefire counts the disabled parameterized chat class once. The sixth skip was live Groq, which remains untested.
 
-## Pending isolated MySQL verification
+## Isolated MySQL verification
 
-Run in a fresh PowerShell window using only the dedicated test account. The six expected cases cover startup, repository filtering, two chat rollbacks, material upload and deletion rollback, and committed material and course cleanup. The password stays local.
+**BUILD SUCCESS** with 6 tests run, **6 passed**, 0 failures, 0 errors and 0 skipped. Mudassir ran the batch on `learnobotsprinttest` as `learnobots_sprint`. The four saved Surefire reports confirm one startup test, one repository filtering test, two chat rollback cases and two material transaction tests covering rollback, committed deletion and course cleanup.
+
+To reproduce the run, use a fresh PowerShell window. The password stays local.
 
 ```powershell
 Set-Location 'C:\Users\Mudassir\LearnOBot-Development\LearnOBot-FinalSprint\backend'
@@ -47,7 +49,7 @@ try {
 - The existing 10 MB limit uses Spring's 10 MiB convention (10,485,760 bytes). The 1,000,000-character budget counts UTF-16 code units including extracted separators. Additional processing limits of 2,000 PDF pages, 1,000,000 text positions and 2,000,000 operators may reject dense PDFs. Scans need selectable text.
 - MySQL cannot roll back filesystem operations. Spring callbacks restore or discard files. Crashes, uncertain commits or failed cleanup may need manual reconciliation against the material row as described in [README](README.md#upload-rules).
 - Exact quotes and term overlap can reject paraphrases or accept misleading text. Answer accuracy and prompt-injection resistance remain imperfect. Live behavior and the 10-second response target remain unmeasured.
-- No dependencies changed. The nine moderate development findings from Phase 2 were outside this work and were not re-audited. Progress stores learner, course and material IDs. No learner deletion path was present. Phase 3 awaits independent review. Phase 4 has not started.
+- No dependencies changed. The nine moderate development findings from Phase 2 were outside this work and were not re-audited. Progress stores learner, course and material IDs. No learner deletion path was present. Phase 3 was accepted after the isolated run.
 
 ## Changed files
 
@@ -57,4 +59,4 @@ The 30 implementation files are grouped below. Java names omit `.java` and the s
 - Tests · `ChatTransactionTests`, `CourseAuthorizationTest`, `MaterialTransactionTests`, `OfflineChatServer`, `rag/{HybridRankerTest,TextChunkerTest}` and `service/{ChatServiceTest,GroqServiceTest,MaterialLifecycleTest,MaterialRetrievalTest}`.
 - Frontend and documentation · `frontend/src/{api.ts,api.test.ts,components/AdminView.tsx}` and `README.md`.
 
-The working tree was clean at the implementation checkpoint. The separate documentation commit adds only `LearnOBot_Phase_3_Final_Report.md`. Its SHA is available with `git log -1 --format=%H -- LearnOBot_Phase_3_Final_Report.md`. Any GitHub publication requires Mudassir's explicit approval of publication, branch name and pull request title.
+The working tree was clean at the implementation checkpoint. Commit `b7c9e6c6e4e121c434c62654dd4759316cfe694f` added `LearnOBot_Phase_3_Final_Report.md`. The latest report SHA is available with `git log -1 --format=%H -- LearnOBot_Phase_3_Final_Report.md`. Any GitHub publication requires Mudassir's explicit approval of publication, branch name and pull request title.
