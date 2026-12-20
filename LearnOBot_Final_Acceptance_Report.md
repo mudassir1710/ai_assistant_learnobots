@@ -2,9 +2,9 @@
 
 20 December 2026 · Phase 6 · `integration/five-hour-sprint` · Local review only
 
-**Ready for independent review. Hold final acceptance and publication.** All 12 isolated MySQL tests passed, alongside offline regression, simulated browser checks and the rejection benchmark. Live Groq verification and normal response timing remain pending. The prototype is unsuitable for real student data.
+**Ready for independent review of the university prototype. Hold formal acceptance and publication.** Mudassir completed the planned manual checks with synthetic data. All three local chat requests met the ten-second target. No confirmed defect blocked completion of the demonstration. The [release review](#release-review) lists the history limitations, exceptions and evidence gaps that need a decision. Real student data remains out of scope.
 
-The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) assesses all 66 SRS v1.1 requirements. **62 verified, 3 partial, 1 pending.** No failed or unassessed rows. Verified refers to the test boundary in each row. See the [demonstration and verification runbook](LearnOBot_Demo_Runbook.md) for reproduction and viva topics.
+The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) covers all 66 SRS v1.1 requirements. **63 verified, 3 partial, 0 pending, 0 failed and 0 not verified.** Verification applies within the evidence boundary of each row. The [demo runbook](LearnOBot_Demo_Runbook.md) distinguishes the completed demonstration from optional repeat procedures.
 
 ## Evidence and revision
 
@@ -15,23 +15,27 @@ The [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) assesse
 | `b638631de4b5997cda241190e33552ee89531ba3` | **Final application implementation**, including code fixes, regression tests and the local HTTP timing fixture |
 | `8d52fe0e9c6d2b173e414629a7e73db43c7d5f7b` | **Final executable checkpoint**, adding the opt-in live measurement runner. Subsequent changes are documentation only. |
 | `6717072e4dfdccec69192feed8f758ccb97367c0` | Documentation HEAD at the time of the consolidated MySQL run. Application and test code unchanged since the executable checkpoint. |
+| `7ca96ef3d9ad4d8076d1773750416ff6d0fe4a95` | Local baseline for this review, including the consolidated MySQL evidence. The final update changes documentation only. |
 
 ## Acceptance checks
+
+**256 reported automated passes** across the three suites (183 offline backend + 61 frontend + 12 isolated MySQL). The total excludes skips, manual and simulated browser checks, lint, the build and timing samples.
 
 | Boundary | Actual result | Coverage |
 | --- | --- | --- |
 | Offline Maven | **BUILD SUCCESS**. 195 reported, **183 passed**, 0 failures, 0 errors, 12 skipped | Course, material and learner APIs, administrator denial, ownership and expiry, history filtering, transactional rollback calls, upload validation, real temporary files, retrieval, citations, fallback, recommendations and safe errors |
-| Frontend | **61 passed** in 5 files. ESLint returned 0 without diagnostics. TypeScript and Vite production build passed | API contracts, request deadlines, storage, formatting, history and dashboard rendering |
+| Frontend | **61 passed** in 5 files. ESLint reported 0 errors and 0 warnings. TypeScript and Vite production build passed | API contracts, request deadlines, storage, formatting, history and dashboard rendering |
 | Simulated browser A | Passed | Wrong admin key, retained unsearchable material, metadata, rename validation, retry and deletion |
 | Simulated browser L | Passed | Course selection, status, general and grounded labels, citation selection, delayed history and retry, learner CRUD, progress, anonymous isolation, admin lock and 375 px mobile navigation |
 | Simulated browser D | Passed | Dashboard error recovery, navigating to a recommended material, pending progress save, completion, learner switch and delayed response |
 | Real loopback HTTP with synthetic dependencies | **21 of 21 rejected requests under one second** | Real Tomcat and Spring MVC. No provider invocations |
 | Isolated MySQL | **BUILD SUCCESS. 12 passed, 0 failures, 0 errors, 0 skipped** | All six suites passed, including the new failed-index commit, reload and deletion check. |
-| Live Groq and normal response timing | **Pending. Zero samples.** | No outside AI requests. Median, range and compliance percentage unavailable |
+| Manual live application | Completed by Mudassir | Startup, administration, grounded and general answers, follow-up, saved conversations, recommendations and progress. Two history limitations are recorded below. |
+| Live browser timing | **3/3 within 10 seconds** | Browser Resource Timing for `/api/chat` in a local demonstration. Median 0.950 s. |
 
 The offline commands were `.\mvnw.cmd -o "-Dpdfbox.fontcache=target" test` in `backend` with `SPRING_DATASOURCE_URL=disabled` and the Groq key, DB password and admin key cleared, then `npm.cmd test`, `npm.cmd run lint` and `npm.cmd run build` in `frontend` with `VITE_API_URL=http://localhost:8080`. Eleven skipped entries represent the six MySQL classes. Surefire counts the disabled parameterized chat class once even though it runs two cases when enabled. The remaining skip was live Groq.
 
-Chrome used the built frontend, simulated responses and a page policy blocking network connections. Browser D runs via `node tests/dashboard.browser.mjs` from `frontend`. A and L used temporary CDP helpers `backend/target/phase6-admin.mjs` and `backend/target/phase6-learn.mjs` from the repository root. Those helpers and screenshots are ignored local evidence. The [runbook](LearnOBot_Demo_Runbook.md) includes a manual demonstration. No browser check used a live provider or the actual MySQL server.
+For simulated checks A, L and D, Chrome used the built frontend, simulated responses and a page policy blocking network connections. Browser D runs via `node tests/dashboard.browser.mjs` from `frontend`. A and L used temporary CDP helpers `backend/target/phase6-admin.mjs` and `backend/target/phase6-learn.mjs` from the repository root. Those helpers and screenshots are ignored local evidence. The [runbook](LearnOBot_Demo_Runbook.md) includes a manual demonstration. Those three checks used neither a live provider nor the actual MySQL server.
 
 ### Consolidated MySQL verification
 
@@ -46,18 +50,31 @@ Mudassir ran the [consolidated batch](LearnOBot_Demo_Runbook.md#consolidated-mys
 | [LearnerTransactionTests](backend/src/test/java/com/learnobots/backend/LearnerTransactionTests.java) | 3 | Learner details and unique progress survived fresh reads and rollback. Concurrent first writes left one row. Targeted deletion preserved other learners, anonymous history and shared material. |
 | [DashboardMysqlTests](backend/src/test/java/com/learnobots/backend/DashboardMysqlTests.java) | 2 | Progress updates changed totals, percentages and ordered recommendations. Other learners’ progress did not duplicate rows or affect counts. |
 
-The database evidence moves FR-22, FR-36 through FR-40, FR-50, NFR-11 and NFR-13 from partial to verified. FR-31 remains partial because the tests did not assert every stored material field after reload. FR-44 remains partial under the anonymous-chat exception. NFR-8 remains partial because prompt separation alone cannot establish model behavior. NFR-2 awaits live measurements.
+The MySQL batch verified FR-22, FR-36 through FR-40, FR-50, NFR-11 and NFR-13. The subsequent live browser measurements verified NFR-2 within the demonstration environment.
+
+### Manual live verification
+
+Mudassir reported the following results from the local application with synthetic data and live Groq responses. These observations are separate from the simulated browser checks and the optional Finch script in the runbook.
+
+| Workflow | Observed result |
+| --- | --- |
+| Setup and administration | Both servers started. Administrator access worked. Mudassir created a demo course, uploaded two synthetic TXT files, and created and selected a synthetic learner. |
+| Chat | Course-grounded answers about Quasarbadge and the follow-up answer were correct. The general recursion answer was correct and displayed **General knowledge**. |
+| Conversation history | Initial learner history requests returned HTTP 403. Existing conversations loaded after a refresh. Reopened grounded answers retained their text and grounding labels but did not display the original citation references. |
+| Dashboard and progress | Completing one of two materials showed **50%**. The dashboard recommended **Lumen-Module.txt**. Following the recommendation and completing the second material brought progress to **100%**. Progress remained saved after refresh. |
 
 ### Performance
 
-Windows NT 10.0.26300, 12 logical processors, Java 25.0.1, bundled Maven wrapper, Spring Boot 4.0.9 dependencies, Node 26.13.0 and npm 11.20.0. The benchmark used an ephemeral loopback port, one HTTP/1.1 client, one excluded warm-up and seven rounds of three sequential invalid requests. Elapsed time includes sending JSON and consuming the response. The inputs were whitespace-only text, missing course ID and 2,001 characters. All returned HTTP 400. The provider mock received zero calls. This measures validation on the local test configuration, without database latency or public network conditions.
+**NFR-1 rejection benchmark.** Windows NT 10.0.26300, 12 logical processors, Java 25.0.1, bundled Maven wrapper, Spring Boot 4.0.9 dependencies, Node 26.13.0 and npm 11.20.0. The benchmark used an ephemeral loopback port, one HTTP/1.1 client, one excluded warm-up and seven rounds of three sequential invalid requests. Elapsed time includes sending JSON and consuming the response. The inputs were whitespace-only text, missing course ID and 2,001 characters. All returned HTTP 400. The provider mock received zero calls. This measures validation on the local test configuration, without database latency or public network conditions.
 
 | Target | Sample size | Median | Range | Within target |
 | --- | ---: | ---: | ---: | ---: |
 | NFR-1, rejected request under 1,000 ms | 21 | 22.409 ms | 17.906–33.476 ms | 100% |
-| NFR-2, normal answer within 10,000 ms | 0 | Unmeasured | Unmeasured | Unmeasured |
+| NFR-2, normal answer within 10,000 ms | 3 | 0.950 s | 0.817–1.038 s | 3/3 (100%) |
 
-Final rejection samples in milliseconds, in execution order, rounded to four decimals.
+**NFR-2 live demonstration.** Mudassir recorded browser Resource Timing durations for three local `/api/chat` requests in observation order. The samples were **1.038 s, 0.817 s and 0.950 s**, with a mean of **0.935 s**, median of **0.950 s**, minimum of **0.817 s** and maximum of **1.038 s**. All three passed the ten-second target. These durations cover the request as observed by the browser. They do not isolate Groq processing time or include page rendering. This small local sample cannot predict performance under other network conditions or concurrent load. Browser version, network conditions and the active model were not supplied with these samples.
+
+NFR-1 rejection samples in milliseconds, in execution order, rounded to four decimals.
 
 ```text
 33.4764 25.9456 28.6688 23.3454 27.4243 23.0729 22.4092
@@ -91,13 +108,26 @@ The first restricted npm audit counted 13 moderate entries. With normal user cac
 
 Offline Maven dependency inventory resolved 77 runtime artifacts. A batch check of those public Maven coordinates and versions against [OSV](https://osv.dev/) returned 77 results with no listed matches. The lookup reflects only the advisories returned at the time of the check. The [Apache PDFBox advisory list](https://pdfbox.apache.org/security.html) includes the 3.0.4 version range for two embedded-file extraction **example** issues. LearnOBot uses PDFBox text extraction and does not invoke that example. Untrusted document resource exhaustion remains a residual risk.
 
-The file and history checks covered tracked names, added lines and credential patterns for provider tokens, database settings, admin keys, cookies, private keys and email-like data. Reviewed matches were configuration bindings, wrapper variables, documentation examples or synthetic tests. No actual credential, private learner record, environment file, upload, dependency directory or generated build output was identified. Pattern matching cannot establish absence with certainty. Keep local Surefire XML and logs private. Do not use live student data. Anyone with API access can view or change demo progress, and people sharing a browser can access its linked history. Production would require authenticated users, server-side authorization and HTTPS.
+### Repository inspection
 
-## Release checklist
+The read-only review covered 164 tracked files and all 86 commits reachable from local refs at `7ca96ef`, including commit messages, 169 distinct historical paths and 393 unique file versions. It checked token and credential patterns, private keys, connection strings, cookies, email-like values, learner records and generated artifacts. The only binary asset was a frontend PNG. No apparent live secret, private learner record, tracked environment file, upload, log, dependency directory or generated build output was identified. Matches included environment bindings, historical examples, synthetic tests and local test account identifiers. The previous database username fallback remains in history. No password or access token was identified alongside it.
 
-1. **Completed.** The [consolidated MySQL verification](#consolidated-mysql-verification) passed all 12 cases with no skips.
-2. After explicit live authorization, use the [synthetic demo](LearnOBot_Demo_Runbook.md#authorized-live-demonstration). The local runner passed syntax checks and a simulated response rehearsal. No rehearsal timing counts toward NFR-2. Review answer accuracy, citations, follow-up, history, timings and prompt-injection limitations.
-3. Review FR-31, FR-44 and NFR-8, the design differences and the development dependency risk. Approve or remediate the remaining gaps before final acceptance.
+Git ignored editor settings, builds, installed dependencies and uploads. Keep those directories, raw Surefire XML and logs private. The contents of ignored directories were outside the scan. Pattern matching cannot guarantee that every sensitive value would be detected.
+
+## Release review
+
+**Proposed decision.** The completed flows support independent review of the synthetic-data prototype. No confirmed defect blocks that review. Hold formal acceptance and publication until the reviewers accept or resolve the following items.
+
+| Item | Review decision needed |
+| --- | --- |
+| Initial history access | The first learner history requests returned 403 and history loaded after refresh. The root cause is unconfirmed. Accept the observed recovery for the demo or investigate before release. Refresh is not a guaranteed fix. |
+| Citation display in history | The [history response](backend/src/main/java/com/learnobots/backend/dto/MessageView.java) and [frontend restoration](frontend/src/lib/history.ts) omit source details. FR-25 requires display when the response supplies a nonempty list. Review whether restored conversations must also show references. The observation does not establish loss of stored citations. |
+| FR-31, partial | Confirm every stored material field after reload, including file type, size and upload time, or accept this evidence gap. Two successful uploads do not establish every field. |
+| FR-44, partial | Formally acknowledge the approved development exception. Anonymous sessions have no learner and stay anonymous. |
+| NFR-8, partial | Role separation and evidence checks reduce risk. Prompt-injection resistance remains limited. Accept this risk only for approved synthetic inputs. |
+| Configuration and dependencies | Confirm the NFR-5 scope for the dedicated test account identifier in test guards and documentation. Review the nine moderate development dependency findings. The last production-only npm audit reported zero. |
+
+**Real learner use remains blocked.** Learner selection provides no authentication. Anyone with API access can read or change synthetic progress, and users of a shared browser profile may see linked history. Real use requires authenticated identity, server-side authorization and HTTPS.
 
 ## Changed files and Git review
 
@@ -108,6 +138,6 @@ The application checkpoint changed 25 files. Java names below omit `.java` and t
 - Frontend changes under `frontend/src` include `api.ts`, `api.test.ts`, `types.ts` and `components/{AdminView,EmptyState}.tsx`. The separate runner is `scripts/Measure-LiveChat.mjs`.
 - Documentation includes `README.md`, `frontend/FRONTEND.md`, `LearnOBot_Phase_5_Final_Report.md`, `LearnOBot_Final_Acceptance_Report.md`, `LearnOBot_Requirements_Traceability_Matrix.md` and `LearnOBot_Demo_Runbook.md`.
 
-Reviewed local history, the integration diff from historical main merge `6003613fdb9e479c43f12298d3de042ca9ea537d`, and the Phase 6 diff from `41a74d4`. The frontend contribution `81720ad` and retrieval merge `6003613` remain ancestors. Maven sources, test fixtures, the tracked dashboard browser test and npm lockfile are included. The wrapper, package manifests and dependency versions are unchanged. The MySQL evidence update changes only this report and the requirements matrix. Final working tree clean after local commits. Obtain the report commit with `git log -1 --format=%H -- LearnOBot_Final_Acceptance_Report.md`.
+Reviewed local history, the integration diff from historical main merge `6003613fdb9e479c43f12298d3de042ca9ea537d`, and the Phase 6 diff from `41a74d4`. The frontend contribution `81720ad` and retrieval merge `6003613` remain ancestors. Maven sources, test fixtures, the tracked dashboard browser test and npm lockfile are included. The wrapper, package manifests and dependency versions are unchanged. The final review updates only this report, the matrix, the demo runbook, the root README and the frontend guide. Obtain the report commit with `git log -1 --format=%H -- LearnOBot_Final_Acceptance_Report.md`.
 
 **Proposal only.** Branch `release/learnobot-srs-v1.1-review` and PR title **Prepare LearnOBot for SRS v1.1 prototype acceptance**. Mudassir must approve the commit review, branch, PR title and publication before remote action. No branch rename, remote change, push, PR or merge was performed.

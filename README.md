@@ -1,10 +1,12 @@
 # LearnOBots AI Learning Assistant
 
-LearnOBots is a web app where students pick a course and ask an AI tutor a question. When retrieved passages support the answer, the app cites the material title and page. The app labels general answers separately.
+LearnOBots is a web app where students pick a course and ask an AI tutor a question. New grounded answers cite the material title and page. The app labels general answers separately.
 
 Built for SE 200 Software Engineering, SEECS, NUST.
 
 **University prototype for synthetic learners.** Use approved materials only. The browser and admin key controls do not establish student or administrator identity. See the [acceptance report](LearnOBot_Final_Acceptance_Report.md), [requirements matrix](LearnOBot_Requirements_Traceability_Matrix.md) and [demo runbook](LearnOBot_Demo_Runbook.md).
+
+**Phase 6 is ready for independent review.** The three automated suites reported 256 passes. Mudassir completed the [manual demonstration](LearnOBot_Demo_Runbook.md#final-verification-results). All three local browser chat requests met the ten-second target. Formal acceptance and publication remain on hold.
 
 ## Team
 
@@ -121,7 +123,7 @@ Open `http://localhost:5173`. Keep both browser URLs on `localhost` for cookie d
 3. Select the course and upload a PDF or TXT file.
 4. In **Learn**, choose the course. Only with approved live access, ask about a specific fact in the file.
 
-An answer with supporting evidence should show **Based on course material** and a source chip such as `Notes · p. 3`. Click the chip to highlight the source card in the Sources panel.
+A new grounded answer should show **Based on course material** and a source chip such as `Notes · p. 3`. Click the chip to highlight the source card in the Sources panel.
 
 ## Upload rules
 
@@ -270,6 +272,7 @@ frontend/src/
 ## Known limits
 
 - There is no student login. A browser profile shares one chat credential for up to 30 days. Clearing cookies or reaching expiry ends server access. Local transcripts can remain readable on a shared profile. Use synthetic data only.
+- Reopened learner chats show saved answers and grounding labels without the original citation references. Inspect citations on the new response. In the final demo, initial history requests returned 403 and existing chats loaded after refresh. The cause remains unconfirmed.
 - Progress is stored on the server. Chat statistics are separate. Message counts for a selected learner cover chats opened in the current visit. Reopen the dashboard to see changes made elsewhere.
 - Vectors are made with a local hashing embedder, not a neural model. Word forms (loop, looping) and a few programming synonyms (function = method) match, but unrelated words that mean the same thing do not.
 - Only chat allows credentialed CORS. Configure `FRONTEND_ORIGINS` and review cookie delivery before any deployment.

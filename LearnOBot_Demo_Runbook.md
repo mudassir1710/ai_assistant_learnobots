@@ -1,6 +1,23 @@
 # LearnOBot demonstration and verification
 
-Use only approved synthetic data. Start from the repository root on Windows. The [acceptance report](LearnOBot_Final_Acceptance_Report.md) separates measured results from pending work.
+Use only approved synthetic data. The planned verification is complete. The [acceptance report](LearnOBot_Final_Acceptance_Report.md#release-review) lists decisions for independent review. The commands below are for an optional repeat from the repository root on Windows.
+
+## Final verification results
+
+| Check | Recorded result |
+| --- | --- |
+| Automated suites | **256 reported passes** across offline backend (183), frontend (61) and isolated MySQL (12). The MySQL batch had 0 failures, 0 errors and 0 skips. |
+| Frontend quality | ESLint reported 0 errors and 0 warnings. The production build passed. |
+| Live setup | Mudassir started both servers, accessed Admin, created a demo course, uploaded two synthetic TXT files, and created and selected a synthetic learner. |
+| Live chat | Correct course-grounded Quasarbadge answers, a correct follow-up and a correct recursion answer labeled **General knowledge**. Conversations persisted after refresh. |
+| Live dashboard | One completed material showed 50%. Following the **Lumen-Module.txt** recommendation and completing the second material brought progress to 100%. Progress remained saved after refresh. |
+| NFR-2 | Browser Resource Timing for `/api/chat` recorded **1.038 s, 0.817 s and 0.950 s**. Mean 0.935 s, median 0.950 s, minimum 0.817 s, maximum 1.038 s. **3/3 (100%)** were within 10 seconds. |
+
+These three browser request durations describe a small local demonstration. They do not isolate provider time or guarantee performance elsewhere. The optional Finch runner below uses different data and its own HTTP timer. Keep any future results separate.
+
+**History observations.** Initial learner history requests returned HTTP 403. Existing chats loaded after refresh. The cause is unconfirmed. Reopened grounded answers kept their text and grounding labels but omitted the original citation references. For a demonstration, inspect citations on a new grounded answer before reopening it.
+
+**Review scope.** The [matrix](LearnOBot_Requirements_Traceability_Matrix.md) records 63 verified, 3 partial, 0 pending and 0 failed requirements. FR-31, FR-44 and NFR-8 remain partial. Learner selection does not authenticate identity. Use approved synthetic materials because prompt injection remains possible.
 
 ## Offline rehearsal
 
@@ -26,7 +43,7 @@ Stop on a failure. The timed test runs a synthetic loopback server with the real
 
 ## Consolidated MySQL batch
 
-**Pending explicit authorization.** Use a fresh PowerShell window. Confirm the server is local and the account has access only to `learnobotsprinttest`. Use the existing dedicated account. Hibernate can add the nullable `materials.indexing_failed` column. Startup can backfill stale embeddings. Some tests exercise real commits and remove their own synthetic fixtures. This batch disables Groq. Copy the entire block together.
+**Completed with 12 passes. Any repeat requires explicit authorization.** Use a fresh PowerShell window. Confirm the server is local and the account has access only to `learnobotsprinttest`. Use the existing dedicated account. Hibernate can add the nullable `materials.indexing_failed` column. Startup can backfill stale embeddings. Some tests exercise real commits and remove their own synthetic fixtures. This batch disables Groq. Copy the entire block together.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -75,6 +92,8 @@ try {
 Keep the terminal summary and the six local Surefire counts. Avoid sharing full XML, which can contain environment metadata. Do not treat a skipped class or a previous report as a pass.
 
 ## Authorized live demonstration
+
+The following **optional Finch exercise** checks one file and scripted prompts. The final manual demonstration used two TXT files, Quasarbadge and recursion. Its results are recorded [above](#final-verification-results).
 
 **Requires separate approval for both the isolated database and external Groq requests.** Confirm the synthetic text below is approved for transmission. Never use a real learner or private course. The service sends the question, recent turns and selected passages to the provider. Costs or rate limits may apply. The runner makes three chat requests, each of which can include a fallback provider call.
 
@@ -135,7 +154,10 @@ if ($LASTEXITCODE) { throw 'Inspect the failed check or performance target befor
 
 4. The runner checks a three-iteration answer with the exact material ID, title and page 1, a follow-up in the same session, and a new general question about Japan with no citations. It rereads the session list and the four saved messages using its own in-memory cookie. A separate browser cannot open those sessions. The script checks specific terms and response fields. For a visible demonstration, repeat the prompts in Learn only if those extra requests are authorized.
 5. In Learn select **Demo Finch** and the course. Use **New chat** to mark the material in progress, open Dashboard and return via a recommendation. Show the completion percentage after saving **Completed**. Recommendations depend on the entire catalog. An empty list is expected only when no unfinished material remains. Switch learners and show isolation, then select Anonymous.
-6. Record date, OS, JDK, model, network conditions, sample count, each latency, median, range and percentage at or below 10,000 ms. The timer covers each local HTTP chat POST through body receipt, including provider work, without page rendering. Record failures separately. A missing sample, failed content check or slow answer prevents a full pass. Do not substitute simulated timings.
+6. Record date, OS, JDK, model, network conditions, sample count, each latency, median, range and percentage at or below 10,000 ms. The Node runner timer covers each local HTTP chat POST through body receipt, including provider work, without page rendering. Record failures separately. A missing sample, failed content check or slow answer prevents a full pass. Do not substitute simulated timings.
+
+   For a separate browser measurement, open Developer Tools before sending authorized questions. In the Network panel, identify each `POST /api/chat`. Read its duration from browser Resource Timing, excluding preflight and history requests. Divide milliseconds by 1,000 for seconds. Record the mean as well as the median, minimum, maximum and number within ten seconds. Keep only timings and sanitized outcomes. Avoid exporting cookies, headers or response bodies.
+
 7. Lock Admin, close the profile and stop both servers with Ctrl+C. Close the shells. Leave synthetic data for review unless removal is approved.
 
 ## Viva topics
@@ -144,4 +166,4 @@ if ($LASTEXITCODE) { throw 'Inspect the failed check or performance target befor
 - Trace PDF page numbers through chunking, hybrid ranking, evidence checks and citation persistence. Explain the two general-answer paths.
 - Describe the transaction boundary around a chat turn, the order of locks and how file rollback differs from database rollback.
 - Calculate recommendations for a tie, an empty course and a missing progress record. Explain the denominator for overall progress.
-- Distinguish mock tests, MySQL integration, live responses and end-to-end timing. Explain why a 30-second read timeout cannot prove the 10-second target.
+- Distinguish simulated tests, isolated MySQL, live browser request durations and the optional Node timer. Explain why a 30-second read timeout cannot prove the 10-second target.

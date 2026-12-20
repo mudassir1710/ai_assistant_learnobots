@@ -32,7 +32,7 @@ and receive AI-generated answers with source references.
 - Anonymous history and search in local storage, with confirmation before removing a local copy.
 - Synthetic learner selection, browser-owned chat history and saved material progress.
 - Administrator controls for adding, editing and deleting synthetic learners.
-- Source reference display and deduplication.
+- Source reference display and deduplication for new grounded answers.
 - Suggested study questions.
 - Admin course management.
 - Course material upload and validation.
@@ -78,7 +78,7 @@ The backend is expected to run at:
 
     http://localhost:8080
 
-The backend URL can also be configured using VITE_API_URL.
+Set `VITE_API_URL` before startup to use a different backend. The [isolated demo](../LearnOBot_Demo_Runbook.md#start-the-isolated-server) uses `http://localhost:18080`.
 
 ## Automated Testing
 
@@ -102,7 +102,7 @@ Test coverage includes:
 - Admin credential handling, learner CRUD and scoped progress requests.
 - Learner switching, delayed history results and isolation from the anonymous cache.
 
-Dashboard tests also cover saved progress, recommendation rendering, empty and completed catalogs, wrong learner responses and safe API errors. See the [acceptance report](../LearnOBot_Final_Acceptance_Report.md) for the current results.
+Dashboard tests also cover saved progress, recommendation rendering, empty and completed catalogs, wrong learner responses and safe API errors. The [final verification](../LearnOBot_Demo_Runbook.md#final-verification-results) recorded 61 frontend passes, 0 ESLint errors or warnings and a successful production build. Mudassir followed the **Lumen-Module.txt** recommendation, confirmed progress increased from 50% to 100% and verified persistence after refresh.
 
 ## Production Build
 
@@ -131,10 +131,11 @@ Backend authorization and validation remain necessary.
 - Anonymous statistics use browser storage. Linked message counts include chats opened during the current visit.
 - Recommendations use the course with the fewest completed materials among courses with unfinished work. A lower course ID breaks ties. The first three incomplete material IDs are shown in ascending order.
 - Selection is for synthetic learners only. Anyone can view or change demo progress. The browser cookie is required for linked chats and is shared across users of the same browser profile.
-- Reloading starts anonymously. Select the demo learner again to fetch linked session summaries. Saved messages include their original grounding flag. Historical citation details are absent from the current message API.
+- Reloading starts anonymously. Reselect the learner to request linked history. Initial history requests returned HTTP 403 in the live demonstration. Existing chats loaded after refresh. The cause remains unconfirmed.
+- Reopened answers retain their text and grounding labels. The history API omits original citation references, so the frontend cannot restore the source chips.
 - AI responses require a configured backend AI service.
 - Run `node tests/dashboard.browser.mjs` after building to check navigation and learner switching in Chrome with simulated API responses. This check does not connect to MySQL.
-- Dependency security audit findings require review.
+- The [last npm audit](../LearnOBot_Final_Acceptance_Report.md#dependencies-and-privacy) reported nine moderate development dependency findings and zero production-only findings. Review is still required.
 
 ## Version Control
 
