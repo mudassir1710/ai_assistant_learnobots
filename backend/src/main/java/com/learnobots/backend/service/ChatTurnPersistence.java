@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -51,6 +52,10 @@ public class ChatTurnPersistence {
     @Transactional
     public ChatResponse save(ChatRequest request, Owner owner, String question, String answer,
                              boolean grounded, List<SourceReference> references) {
+        boolean hasSources = !references.isEmpty();
+        if (grounded != hasSources) {
+            throw new IllegalStateException("Grounding and source references must agree.");
+        }
         Long courseId = request.courseId();
         // Course and material deletion take exclusive locks before enumerating dependent rows.
         courses.findForShareById(courseId).orElseThrow(() -> new NoSuchElementException("Course not found."));
@@ -73,17 +78,22 @@ public class ChatTurnPersistence {
 
         saveMessage(session.getId(), "student", question, false);
         ChatMessage reply = saveMessage(session.getId(), "assistant", answer, grounded);
+        var verified = new LinkedHashSet<SourceReference>();
         for (SourceReference reference : references) {
-            materials.findForChatById(reference.resourceId())
-                    .filter(material -> courseId.equals(material.getCourseId()))
+            var material = materials.findForChatById(reference.resourceId())
+                    .filter(m -> IndexedPassage.validSource(m, courseId, reference.page()))
                     .orElseThrow(() -> new NoSuchElementException("Material not found."));
+            // A concurrent rename may have changed the title since retrieval.
+            if (!verified.add(new SourceReference(reference.resourceId(), material.getTitle(), reference.page()))) {
+                continue;
+            }
             MessageSource source = new MessageSource();
             source.setMessageId(reply.getId());
             source.setMaterialId(reference.resourceId());
             source.setPage(reference.page());
             sources.save(source);
         }
-        return new ChatResponse(session.getId(), answer, grounded, references);
+        return new ChatResponse(session.getId(), answer, grounded, List.copyOf(verified));
     }
 
     private void requireLearner(Long learnerId) {

@@ -45,16 +45,23 @@ class ChatTransactionTests {
             Material notes = new Material();
             notes.setCourseId(courseId);
             notes.setTitle("Notes");
+            notes.setFileType("txt");
+            notes.setPageCount(1);
             Long materialId = materials.save(notes).getId();
-            var valid = new RetrievedPassage(materialId, "Notes", 1, "loops");
+            var valid = new RetrievedPassage(materialId, "Notes", 1, "first and second response");
             when(retriever.retrieve(courseId, "first")).thenReturn(List.of(valid));
             // The second material disappeared during generation. The first citation and
             // both messages use IDENTITY inserts before this lookup fails.
             when(retriever.retrieve(courseId, "second")).thenReturn(List.of(valid,
-                    new RetrievedPassage(-1L, "Removed", 2, "loops")));
+                    new RetrievedPassage(Long.MAX_VALUE, "Removed", 2, "second response")));
             when(groq.generateAnswer(anyString(), anyList(), anyString())).thenAnswer(call -> {
                 assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-                return "response";
+                return call.getArgument(2).equals("first") ? """
+                        {"answer":"response","evidence":[{"passage":1,"quote":"first and second response"}]}
+                        """ : """
+                        {"answer":"response","evidence":[{"passage":1,"quote":"second response"},
+                                                        {"passage":2,"quote":"second response"}]}
+                        """;
             });
 
             Long id = existing ? chat.chat(new ChatRequest(courseId, "first", null, null), owner).sessionId() : null;

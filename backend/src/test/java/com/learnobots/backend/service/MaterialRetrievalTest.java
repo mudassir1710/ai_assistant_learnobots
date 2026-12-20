@@ -104,6 +104,65 @@ class MaterialRetrievalTest {
     }
 
     @Test
+    void invalidChunkReferencesAreExcludedBeforeEitherRetrieverRanksThem() {
+        var notes = document(7L, 1L, "Python");
+        var foreign = document(8L, 2L, "Other course");
+        var blank = document(9L, 1L, " ");
+        when(materials.findAllById(any())).thenReturn(List.of(notes, foreign, blank));
+        when(chunks.findByCourseId(1L)).thenReturn(List.of(
+                chunk(2L, 7L, 1, "loops in a foreign chunk"),
+                chunk(1L, 8L, 1, "loops from another course"),
+                chunk(1L, 9L, 1, "loops with missing title"),
+                chunk(1L, 10L, 1, "loops from deleted material"),
+                chunk(1L, 7L, 0, "loops with page zero"),
+                chunk(1L, 7L, null, "loops without a page"),
+                chunk(1L, 7L, 2, "loops beyond the last page"),
+                chunk(1L, 7L, 1, "loops repeat code")));
+        CourseRetriever hybrid = new HybridCourseRetriever(chunks, materials,
+                new HybridRanker(embedder, HybridRanker.Config.defaults()));
+        for (var retriever : List.of(hybrid, new KeywordCourseRetriever(chunks, materials))) {
+            assertEquals(List.of(new RetrievedPassage(7L, "Python", 1, "loops repeat code")),
+                    retriever.retrieve(1L, "loops"));
+            assertTrue(retriever.retrieve(1L, "photosynthesis").isEmpty());
+        }
+    }
+
+    @Test
+    void staleVectorIsRecomputedForRetrievalAndBackfillRefreshesTheStoredVersion() {
+        var row = chunk(1L, 7L, 1, "loops repeat code");
+        row.setEmbeddingVersion(HashingEmbedder.VERSION - 1);
+        row.setEmbedding(VectorCodec.encode(embedder.embed("photosynthesis")));
+        when(materials.findAllById(List.of(7L))).thenReturn(List.of(document(7L, 1L, "Python")));
+        when(chunks.findByCourseId(1L)).thenReturn(List.of(row));
+        var hybrid = new HybridCourseRetriever(chunks, materials, new HybridRanker(embedder, HybridRanker.Config.defaults()));
+        assertTrue(hybrid.retrieve(1L, "photosynthesis").isEmpty());
+        when(chunks.findByEmbeddingVersionIsNullOrEmbeddingVersionNot(HashingEmbedder.VERSION)).thenReturn(List.of(row));
+        new EmbeddingBackfill(chunks, embedder).run(null);
+        verify(chunks).saveAll(List.of(row));
+        assertEquals(HashingEmbedder.VERSION, row.getEmbeddingVersion());
+        assertArrayEquals(embedder.embed(row.getText()), VectorCodec.decode(row.getEmbedding()));
+    }
+
+    private static Material document(Long id, Long courseId, String title) {
+        Material m = new Material();
+        ReflectionTestUtils.setField(m, "id", id);
+        m.setCourseId(courseId);
+        m.setTitle(title);
+        m.setFileType("txt");
+        m.setPageCount(1);
+        return m;
+    }
+
+    private static MaterialChunk chunk(Long courseId, Long materialId, Integer page, String text) {
+        var row = new MaterialChunk();
+        row.setCourseId(courseId);
+        row.setMaterialId(materialId);
+        row.setPage(page);
+        row.setText(text);
+        return row;
+    }
+
+    @Test
     void rejectsUnreadableUploadsBeforeIndexing() throws IOException {
         for (var file : List.of(new MockMultipartFile("file", "invalid.pdf", "application/pdf", new byte[]{1}),
                 new MockMultipartFile("file", "empty.pdf", "application/pdf", pdf(" ")),

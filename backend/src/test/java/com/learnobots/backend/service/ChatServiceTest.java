@@ -2,6 +2,7 @@ package com.learnobots.backend.service;
 
 import com.learnobots.backend.dto.ChatRequest;
 import com.learnobots.backend.dto.ChatResponse;
+import com.learnobots.backend.dto.SourceReference;
 import com.learnobots.backend.entity.ChatMessage;
 import com.learnobots.backend.entity.ChatSession;
 import com.learnobots.backend.entity.MessageSource;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -59,6 +61,9 @@ class ChatServiceTest {
         MaterialRepository materials = mock(MaterialRepository.class);
         Material material = new Material();
         material.setCourseId(1L);
+        material.setTitle("Python Notes");
+        material.setFileType("pdf");
+        material.setPageCount(3);
         when(materials.findForChatById(7L)).thenReturn(Optional.of(material));
         service = new ChatService(groq, retriever, sessions, messages,
                 new ChatTurnPersistence(courses, learners, sessions, messages, sources, materials));
@@ -102,7 +107,9 @@ class ChatServiceTest {
         when(courses.existsById(1L)).thenReturn(true);
         when(retriever.retrieve(1L, "loops")).thenReturn(
                 List.of(new RetrievedPassage(7L, "Python Notes", 3, "for loops repeat")));
-        when(groq.generateAnswer(anyString(), anyList(), eq("loops"))).thenReturn("Answer");
+        when(groq.generateAnswer(anyString(), anyList(), eq("loops"))).thenReturn("""
+                {"answer":"Loops repeat.","evidence":[{"passage":1,"quote":"for loops repeat"}]}
+                """);
 
         ChatResponse r = service.chat(new ChatRequest(1L, "loops", null, null), owner);
 
@@ -110,6 +117,74 @@ class ChatServiceTest {
         assertEquals(1, r.sources().size());
         assertEquals("Python Notes", r.sources().get(0).title());
         verify(sources).save(any(MessageSource.class));
+    }
+
+    @Test
+    void onlyCitedPagesAreSavedOnceAndUseTheLockedTitle() {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(retriever.retrieve(1L, "loops")).thenReturn(List.of(
+                new RetrievedPassage(7L, "Old title", 1, "loops repeat instructions"),
+                new RetrievedPassage(7L, "Old title", 1, "loops repeat blocks"),
+                new RetrievedPassage(7L, "Old title", 2, "loops with break")));
+        when(groq.generateAnswer(anyString(), anyList(), eq("loops"))).thenReturn("""
+                {"answer":"Loops repeat instructions.","evidence":[
+                    {"passage":1,"quote":"loops repeat instructions"},
+                    {"passage":2,"quote":"loops repeat blocks"},
+                    {"passage":1,"quote":"loops repeat instructions"}]}
+                """);
+
+        ChatResponse response = service.chat(new ChatRequest(1L, "loops", null, null), owner);
+
+        assertTrue(response.grounded());
+        assertEquals("Loops repeat instructions.", response.answer());
+        assertEquals(List.of(new SourceReference(7L, "Python Notes", 1)), response.sources());
+        var source = ArgumentCaptor.forClass(MessageSource.class);
+        verify(sources).save(source.capture());
+        assertEquals(7L, source.getValue().getMaterialId());
+        assertEquals(1, source.getValue().getPage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "General speculation",
+            "{\"answer\":\"Loops repeat\",\"evidence\":[]}",
+            "{\"answer\":\"Loops repeat\",\"evidence\":[{\"passage\":2,\"quote\":\"loops repeat\"}]}",
+            "{\"answer\":\"Loops repeat\",\"evidence\":[{\"passage\":1,\"quote\":\"loops always repeat twice\"}]}",
+            "{\"answer\":\"Paris\",\"evidence\":[{\"passage\":1,\"quote\":\"loops repeat\"}]}",
+            "{\"answer\":\"Loops are planets\",\"evidence\":[{\"passage\":1,\"quote\":\"loops repeat\"}]}",
+            "{\"answer\":\"Loops repeat\",\"evidence\":[{\"passage\":1,\"quote\":\"loops\"}]}",
+            "{\"answer\":\"Water freezes\",\"evidence\":[{\"passage\":1,\"quote\":\"Water freezes\"}]}",
+            "{\"answer\":\"Loops repeat\",\"evidence\":[{\"passage\":1,\"quote\":\"loops repeat\"}]} trailing"
+    })
+    void unsupportedEvidenceTriggersUncitedFallbackWithoutReusingDocumentText(String reply) {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(retriever.retrieve(1L, "loops")).thenReturn(List.of(
+                new RetrievedPassage(7L, "Notes", 1, "loops repeat. Water freezes.")));
+        when(groq.generateAnswer(anyString(), anyList(), eq("loops"))).thenReturn(reply);
+        when(groq.generateAnswer(null, List.of(), "loops")).thenReturn("General answer");
+
+        var result = service.chat(new ChatRequest(1L, "loops", null, null), owner);
+
+        assertFalse(result.grounded());
+        assertTrue(result.sources().isEmpty());
+        assertEquals("General answer", result.answer());
+        verifyNoInteractions(sources);
+        var saved = ArgumentCaptor.forClass(ChatMessage.class);
+        verify(messages, times(2)).save(saved.capture());
+        assertEquals(List.of("loops", "General answer"), saved.getAllValues().stream().map(ChatMessage::getContent).toList());
+    }
+
+    @Test
+    void invalidPageAtCommitRejectsTurnInsteadOfReturningIncorrectCitation() {
+        when(courses.existsById(1L)).thenReturn(true);
+        when(retriever.retrieve(1L, "loops")).thenReturn(List.of(
+                new RetrievedPassage(7L, "Notes", 4, "loops repeat")));
+        when(groq.generateAnswer(anyString(), anyList(), eq("loops"))).thenReturn("""
+                {"answer":"Loops repeat","evidence":[{"passage":1,"quote":"loops repeat"}]}
+                """);
+        assertThrows(NoSuchElementException.class,
+                () -> service.chat(new ChatRequest(1L, "loops", null, null), owner));
+        verifyNoInteractions(sources);
     }
 
     private ChatSession existingSession(Long learnerId) {
@@ -174,8 +249,10 @@ class ChatServiceTest {
     @Test
     void failedCitationWritePropagatesInsteadOfReturningSuccess() {
         when(courses.existsById(1L)).thenReturn(true);
-        when(retriever.retrieve(1L, "Hi")).thenReturn(List.of(new RetrievedPassage(7L, "Notes", 1, "Hi")));
-        when(groq.generateAnswer(anyString(), anyList(), eq("Hi"))).thenReturn("Answer");
+        when(retriever.retrieve(1L, "Hi")).thenReturn(List.of(new RetrievedPassage(7L, "Notes", 1, "Hi greeting")));
+        when(groq.generateAnswer(anyString(), anyList(), eq("Hi"))).thenReturn("""
+                {"answer":"Hi is a greeting.","evidence":[{"passage":1,"quote":"Hi greeting"}]}
+                """);
         when(sources.save(any())).thenThrow(new DataIntegrityViolationException("synthetic failure"));
         assertThrows(DataIntegrityViolationException.class,
                 () -> service.chat(new ChatRequest(1L, "Hi", null, null), owner));

@@ -12,7 +12,17 @@ import java.util.Map;
 public final class HybridRanker {
 
     /** topK passages are returned, chosen from the best poolSize ones. */
-    public record Config(int topK, int poolSize, double minCosine, int rrfK, double mmrLambda) {
+    public record Config(int topK, int poolSize, double minCosine, int rrfK, double mmrLambda, double minBm25) {
+        public Config(int topK, int poolSize, double minCosine, int rrfK, double mmrLambda) {
+            this(topK, poolSize, minCosine, rrfK, mmrLambda, 0.0);
+        }
+
+        public Config {
+            if (!(minBm25 >= 0) || !Double.isFinite(minBm25) || !(minCosine >= 0 && minCosine <= 1)) {
+                throw new IllegalArgumentException("Expected a nonnegative BM25 floor and cosine floor from 0 to 1.");
+            }
+        }
+
         public static Config defaults() {
             return new Config(4, 20, 0.30, 60, 0.7);
         }
@@ -57,7 +67,7 @@ public final class HybridRanker {
             cosine[i] = VectorMath.cosine(queryVector, vectors[i]);
         }
 
-        List<Integer> lexical = RankFusion.rankAbove(bm25, 0.0);
+        List<Integer> lexical = RankFusion.rankAbove(bm25, config.minBm25());
         List<Integer> semantic = RankFusion.rankAbove(cosine, config.minCosine());
         if (lexical.isEmpty() && semantic.isEmpty()) {
             return List.of();

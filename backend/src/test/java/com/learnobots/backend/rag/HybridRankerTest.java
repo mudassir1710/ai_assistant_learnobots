@@ -86,6 +86,18 @@ class HybridRankerTest {
     }
 
     @Test
+    void configurableFloorsAreAppliedIndependentlyBeforeFusion() {
+        var candidates = List.of(new Candidate("loops", new float[512]));
+        assertEquals(1, ranker.rank("loops", candidates).size());
+        var strict = new HybridRanker(embedder, new Config(4, 20, 0.30, 60, 0.7, 1.0));
+        assertTrue(strict.rank("loops", candidates).isEmpty());
+        var semantic = List.of(new Candidate("unrelated", embedder.embed("loops")));
+        assertEquals(1, strict.rank("loops", semantic).size());
+        assertThrows(IllegalArgumentException.class, () -> new Config(4, 20, -0.1, 60, 0.7));
+        assertThrows(IllegalArgumentException.class, () -> new Config(4, 20, 0.3, 60, 0.7, -0.1));
+    }
+
+    @Test
     void neverReturnsMoreThanTopK() {
         HybridRanker small = new HybridRanker(embedder, new Config(2, 20, 0.30, 60, 0.7));
         List<Candidate> many = List.of(

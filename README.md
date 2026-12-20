@@ -114,7 +114,7 @@ Open http://localhost:5173. Use `VITE_API_URL=http://localhost:8080` for local H
 3. Select the course and upload a PDF or TXT file.
 4. Open the **Learn** tab, choose the course, and ask a question that uses words from the file.
 
-The answer should show **Verified from course material** and a source chip such as `Notes · p. 3`. Click the chip to highlight the source card in the Sources panel.
+An answer with supporting evidence should show **Based on course material** and a source chip such as `Notes · p. 3`. Click the chip to highlight the source card in the Sources panel.
 
 ## Upload rules
 
@@ -175,10 +175,12 @@ Code: `backend/src/main/java/com/learnobots/backend/rag/`
 
 1. **Upload**: each page is split into chunks of about 900 characters at sentence boundaries, with 150 characters of overlap (`TextChunker`). Each chunk is turned into a 512-number vector (`HashingEmbedder`) and saved with the chunk.
 2. **Question**: the question is analysed the same way (lower case, stop words removed, word endings and synonyms normalised, `TextAnalyzer`) and turned into a vector.
-3. **Two rankings**: chunks are ranked by BM25 keyword score (`Bm25Index`) and by cosine similarity to the question vector (`VectorMath`). A chunk must share a word with the question or reach a cosine of 0.30 to be considered.
+3. **Two rankings**: chunks are ranked by BM25 keyword score (`Bm25Index`) and by cosine similarity to the question vector (`VectorMath`). The chunk and material must belong to the selected course and identify a valid page. A candidate must exceed either the BM25 floor (`rag.min-bm25`, default 0) or the cosine floor (`rag.min-cosine`, default 0.30).
 4. **Merge**: the two rankings are combined with Reciprocal Rank Fusion (`RankFusion`).
 5. **Diversity**: Maximal Marginal Relevance (`MmrSelector`) picks the top 4 so that near-copies of the same passage are not all sent to the AI.
-6. **Answer**: the chosen passages go to the Groq model. If none qualify, the answer is labelled General knowledge.
+6. **Answer generation** sends the chosen passages as untrusted JSON data, separate from the tutor instructions. A course-based answer must identify its passages and quote supporting text. The server checks the passage numbers, verbatim text and overlap with question and answer terms. It cites each material page once using the current title. Missing passages or invalid evidence trigger a general answer without citations.
+
+These checks can reject valid paraphrases and accept misleading excerpts. They cannot guarantee accuracy or prevent every prompt injection.
 
 Settings are in `application.properties` under `rag.`. Chunks uploaded before vector search existed are embedded automatically when the backend starts. To see what the retriever finds for a question, call `GET /api/admin/rag/search?courseId=1&q=what is a loop` with the `X-Admin-Key` header.
 

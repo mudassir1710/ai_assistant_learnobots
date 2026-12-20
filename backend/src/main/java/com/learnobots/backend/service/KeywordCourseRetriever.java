@@ -1,13 +1,10 @@
 package com.learnobots.backend.service;
 
-import com.learnobots.backend.entity.Material;
-import com.learnobots.backend.entity.MaterialChunk;
 import com.learnobots.backend.repository.MaterialChunkRepository;
 import com.learnobots.backend.repository.MaterialRepository;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 // The first, plain word-overlap retriever. HybridCourseRetriever is used instead; this one is kept
 // as a simple fallback and as a reference for comparison.
@@ -34,6 +31,7 @@ public class KeywordCourseRetriever implements CourseRetriever {
 
     @Override
     public List<RetrievedPassage> retrieve(Long courseId, String question) {
+        if (courseId == null || question == null || question.isBlank()) return List.of();
         Set<String> words = new LinkedHashSet<>();
         for (String w : question.toLowerCase().split("[^a-z0-9_]+")) {
             if (w.length() >= 3 && !STOP_WORDS.contains(w)) {
@@ -44,37 +42,26 @@ public class KeywordCourseRetriever implements CourseRetriever {
             return List.of();
         }
 
-        List<MaterialChunk> chunks = chunkRepository.findByCourseId(courseId);
+        var chunks = IndexedPassage.load(courseId, chunkRepository, materialRepository);
         if (chunks.isEmpty()) {
             return List.of();
         }
 
-        record Scored(MaterialChunk chunk, int score) {}
+        record Scored(RetrievedPassage passage, int score) {}
         List<Scored> scored = new ArrayList<>();
-        for (MaterialChunk c : chunks) {
-            String text = c.getText().toLowerCase();
+        for (var indexed : chunks) {
+            String text = indexed.passage().text().toLowerCase();
             int score = 0;
             for (String w : words) {
                 score += Math.min(count(text, w), 5);
             }
             if (score > 0) {
-                scored.add(new Scored(c, score));
+                scored.add(new Scored(indexed.passage(), score));
             }
         }
         scored.sort((a, b) -> Integer.compare(b.score(), a.score()));
 
-        List<Scored> top = scored.stream().limit(MAX_PASSAGES).toList();
-        Map<Long, String> titles = materialRepository.findAllById(
-                        top.stream().map(s -> s.chunk().getMaterialId()).distinct().toList())
-                .stream().collect(Collectors.toMap(Material::getId, Material::getTitle));
-
-        return top.stream()
-                .map(s -> new RetrievedPassage(
-                        s.chunk().getMaterialId(),
-                        titles.getOrDefault(s.chunk().getMaterialId(), "Material"),
-                        s.chunk().getPage(),
-                        s.chunk().getText()))
-                .toList();
+        return scored.stream().limit(MAX_PASSAGES).map(Scored::passage).toList();
     }
 
     private int count(String text, String word) {
