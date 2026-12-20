@@ -119,8 +119,9 @@ The answer should show **Verified from course material** and a source chip such 
 ## Upload rules
 
 - File types: PDF and TXT only.
-- Size: up to 10 MB.
-- Text: up to 1,000,000 characters.
+- Each upload may contain up to 10 MB (10 MiB, 10,485,760 bytes, matching Spring multipart settings).
+- Extracted text may contain up to 1,000,000 UTF-16 code units across all pages, including separators. Save TXT as UTF-8. TXT references use page 1.
+- PDF processing stops at 2,000 pages, 1,000,000 text positions or 2,000,000 content operators to limit work on dense or malformed documents.
 - Scanned PDFs without selectable text are rejected, because there is nothing to extract.
 - Uploaded files are stored in `backend/uploads/`. This folder is not committed to Git.
 

@@ -17,11 +17,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,8 +38,10 @@ class MaterialRetrievalTest {
     private final HashingEmbedder embedder = new HashingEmbedder(512);
     private MaterialService service;
 
+    @TempDir Path dir;
+
     @BeforeEach
-    void setup(@TempDir Path dir) {
+    void setup() {
         when(courses.existsById(1L)).thenReturn(true);
         when(courses.existsById(2L)).thenReturn(true);
         service = new MaterialService(courses, materials, chunks, mock(ProgressRepository.class),
@@ -97,12 +102,77 @@ class MaterialRetrievalTest {
         verifyNoInteractions(materials, chunks);
     }
 
+    @Test
+    void malformedBinaryDisguisedAndEmptyFilesLeaveNothingBehind() throws IOException {
+        for (var file : List.of(
+                new MockMultipartFile("file", "empty.txt", "text/plain", new byte[0]),
+                new MockMultipartFile("file", "notes.exe", "text/plain", new byte[]{65}),
+                new MockMultipartFile("file", "notes.txt", "image/png", new byte[]{65}),
+                new MockMultipartFile("file", "bad.txt", "text/plain", new byte[]{65, 0, 66}),
+                new MockMultipartFile("file", "bad.txt", "text/plain", new byte[]{65, (byte) 0xff}),
+                new MockMultipartFile("file", "hidden.txt", null, "\uFEFF\u200B".getBytes(StandardCharsets.UTF_8)),
+                new MockMultipartFile("file", "fake.txt", null, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)),
+                new MockMultipartFile("file", "fake.pdf", null, "%PDF-1.4".getBytes(StandardCharsets.UTF_8)))) {
+            assertThrows(RequestValidationException.class, () -> service.upload(1L, null, file));
+        }
+        verifyNoInteractions(materials, chunks);
+        try (var paths = Files.list(dir)) {
+            assertEquals(0, paths.count());
+        }
+    }
+
+    @Test
+    void acceptsExactByteLimitAndRejectsOneMoreEvenWithUnderreportedSize() throws IOException {
+        // PDF whitespace before startxref leaves all referenced offsets intact.
+        byte[] original = pdf("Notes");
+        int split = new String(original, StandardCharsets.ISO_8859_1).lastIndexOf("startxref");
+        byte[] padded = Arrays.copyOf(original, 10 * 1024 * 1024);
+        int suffix = padded.length - (original.length - split);
+        Arrays.fill(padded, split, suffix, (byte) ' ');
+        System.arraycopy(original, split, padded, suffix, original.length - split);
+        var upload = MaterialUpload.read(null, new MockMultipartFile("file", "notes.PDF", null, padded));
+        assertEquals(10_485_760, upload.bytes().length);
+        assertTrue(upload.pages().getFirst().contains("Notes"));
+        byte[] tooLarge = Arrays.copyOf(padded, padded.length + 1);
+        var large = new MockMultipartFile("file", "large.pdf", null, tooLarge);
+        var hidden = new MockMultipartFile("file", "hidden.pdf", null, tooLarge) {
+            @Override public long getSize() { return 1; }
+        };
+        assertThrows(MaxUploadSizeExceededException.class, () -> service.upload(1L, null, large));
+        assertThrows(MaxUploadSizeExceededException.class, () -> service.upload(1L, null, hidden));
+        verifyNoInteractions(materials, chunks);
+    }
+
+    @Test
+    void extractedTextLimitCountsCharactersIndependentlyOfBytes() {
+        String text = "\u00e9".repeat(1_000_000);
+        var accepted = new MockMultipartFile("file", "dir/notes.TXT", "text/plain; charset=UTF-8",
+                text.getBytes(StandardCharsets.UTF_8));
+        var result = MaterialUpload.read(null, accepted);
+        assertEquals("notes.TXT", result.title());
+        assertEquals(List.of(text), result.pages());
+        var tooLong = new MockMultipartFile("file", "x.txt", null, (text + "x").getBytes(StandardCharsets.UTF_8));
+        assertThrows(RequestValidationException.class, () -> service.upload(1L, null, tooLong));
+        verifyNoInteractions(materials, chunks);
+    }
+
+    @Test
+    void blankPagesDoNotRenumberLaterText() throws IOException {
+        var upload = MaterialUpload.read("  Notes  ", new MockMultipartFile("file", "x.pdf",
+                "application/octet-stream", pdf(null, "Second page")));
+        assertEquals("Notes", upload.title());
+        assertEquals(2, upload.pages().size());
+        assertTrue(upload.pages().getFirst().isBlank());
+        assertTrue(upload.pages().getLast().contains("Second page"));
+    }
+
     private static byte[] pdf(String... pages) throws IOException {
         try (var document = new PDDocument(); var output = new ByteArrayOutputStream()) {
             var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
             for (String text : pages) {
                 PDPage page = new PDPage();
                 document.addPage(page);
+                if (text == null) continue;
                 try (var stream = new PDPageContentStream(document, page)) {
                     stream.beginText();
                     stream.setFont(font, 12);

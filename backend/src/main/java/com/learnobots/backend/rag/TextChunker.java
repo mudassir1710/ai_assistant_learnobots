@@ -54,18 +54,20 @@ public final class TextChunker {
     private List<String> sentences(String text) {
         List<String> out = new ArrayList<>();
         for (String s : text.split("(?<=[.!?])\\s+")) {
-            String rest = s.trim();
-            while (rest.length() > maxChars) {
-                int cut = rest.lastIndexOf(' ', maxChars);
-                if (cut < maxChars / 2) {
-                    cut = maxChars;
+            // Scan a bounded window without repeatedly copying the entire unprocessed suffix.
+            int start = 0;
+            while (s.length() - start > maxChars) {
+                int end = start + maxChars;
+                int cut = end;
+                while (cut >= start + maxChars / 2 && s.charAt(cut) != ' ') cut--;
+                if (cut < start + maxChars / 2) {
+                    cut = Character.isLowSurrogate(s.charAt(end)) ? end - 1 : end;
                 }
-                out.add(rest.substring(0, cut).trim());
-                rest = rest.substring(cut).trim();
+                out.add(s.substring(start, cut).trim());
+                start = cut;
+                while (start < s.length() && s.charAt(start) == ' ') start++;
             }
-            if (!rest.isEmpty()) {
-                out.add(rest);
-            }
+            if (start < s.length()) out.add(s.substring(start).trim());
         }
         return out;
     }

@@ -7,16 +7,12 @@ import com.learnobots.backend.rag.HashingEmbedder;
 import com.learnobots.backend.rag.TextChunker;
 import com.learnobots.backend.rag.VectorCodec;
 import com.learnobots.backend.repository.*;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,9 +22,6 @@ import java.util.UUID;
 
 @Service
 public class MaterialService {
-
-    private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
-    private static final int MAX_TEXT_CHARS = 1_000_000;
 
     private final CourseRepository courseRepository;
     private final MaterialRepository materialRepository;
@@ -62,60 +55,18 @@ public class MaterialService {
         if (!courseRepository.existsById(courseId)) {
             throw new NoSuchElementException("Course not found.");
         }
-        if (file == null || file.isEmpty()) {
-            throw new RequestValidationException("The file is empty.");
-        }
-        if (file.getSize() > MAX_FILE_BYTES) {
-            throw new RequestValidationException("The file is too large (maximum 10 MB).");
-        }
-
-        String original = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
-        String lower = original.toLowerCase();
-        String type;
-        if (lower.endsWith(".pdf")) {
-            type = "pdf";
-        } else if (lower.endsWith(".txt")) {
-            type = "txt";
-        } else {
-            throw new RequestValidationException("Only PDF and TXT files are allowed.");
-        }
-
-        byte[] bytes;
-        try {
-            bytes = file.getBytes();
-        } catch (IOException e) {
-            throw new RequestValidationException("The uploaded file could not be read.");
-        }
-
-        // A TXT file has no pages, so all its text counts as page 1.
-        List<String> pages = type.equals("pdf")
-                ? extractPdf(bytes)
-                : List.of(new String(bytes, StandardCharsets.UTF_8));
-
-        int totalChars = pages.stream().mapToInt(String::length).sum();
-        if (totalChars > MAX_TEXT_CHARS) {
-            throw new RequestValidationException("The text in the file is too long (maximum 1,000,000 characters).");
-        }
-        if (pages.stream().allMatch(String::isBlank)) {
-            throw new RequestValidationException("The file has no readable text.");
-        }
-
-        String finalTitle = (title == null || title.isBlank()) ? original : title.trim();
-        if (finalTitle.isBlank() || finalTitle.length() > 255) {
-            throw new RequestValidationException("Title must be between 1 and 255 characters.");
-        }
-
-        Path stored = store(bytes, type);
+        MaterialUpload upload = MaterialUpload.read(title, file);
+        Path stored = store(upload.bytes(), upload.type());
         try {
             Material m = new Material();
             m.setCourseId(courseId);
-            m.setTitle(finalTitle);
-            m.setFileType(type);
-            m.setFileSize(file.getSize());
+            m.setTitle(upload.title());
+            m.setFileType(upload.type());
+            m.setFileSize((long) upload.bytes().length);
             m.setFileReference(stored.toString());
-            m.setPageCount(pages.size());
+            m.setPageCount(upload.pages().size());
             m = materialRepository.save(m);
-            saveChunks(m, pages);
+            saveChunks(m, upload.pages());
             return MaterialView.from(m);
         } catch (RuntimeException e) {
             deleteFile(stored.toString());
@@ -159,26 +110,6 @@ public class MaterialService {
     private Material find(Long id) {
         return materialRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Material not found."));
-    }
-
-    private List<String> extractPdf(byte[] bytes) {
-        boolean looksLikePdf = bytes.length > 4
-                && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F';
-        if (!looksLikePdf) {
-            throw new RequestValidationException("The file is not a valid PDF.");
-        }
-        try (PDDocument doc = Loader.loadPDF(bytes)) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            List<String> pages = new ArrayList<>();
-            for (int p = 1; p <= doc.getNumberOfPages(); p++) {
-                stripper.setStartPage(p);
-                stripper.setEndPage(p);
-                pages.add(stripper.getText(doc));
-            }
-            return pages;
-        } catch (IOException e) {
-            throw new RequestValidationException("The PDF could not be read. It may be damaged or password protected.");
-        }
     }
 
     // Each page is cut into overlapping, sentence-aware chunks. Every chunk is embedded once,
