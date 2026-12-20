@@ -136,6 +136,16 @@ class MaterialLifecycleTest {
     }
 
     @Test
+    void interruptedDeletionKeepsTheRowAndStagedFileForReconciliation() throws IOException {
+        Path staged = Files.writeString(dir.resolve("a.txt.pending-delete"), "saved content");
+        notes.setFileReference(dir.resolve("a.txt").toString());
+        assertThrows(IllegalStateException.class, () -> service.delete(7L));
+        assertEquals("saved content", Files.readString(staged));
+        verifyNoInteractions(sources, chunks, progress);
+        verify(materials, never()).delete(any());
+    }
+
+    @Test
     void courseDeletionRestoresAlreadyStagedFilesIfAnotherFileCannotMove() throws IOException {
         var admin = new CourseAdminService(courses, materials, chunks, progress,
                 mock(ChatSessionRepository.class), mock(ChatMessageRepository.class),

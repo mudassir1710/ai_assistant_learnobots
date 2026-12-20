@@ -53,11 +53,16 @@ public class MaterialFiles {
         if (!root.equals(original.getParent())) {
             throw new IllegalStateException("Invalid material storage location.");
         }
-        if (Files.notExists(original, LinkOption.NOFOLLOW_LINKS)) return;
+        Path staged = original.resolveSibling(original.getFileName() + ".pending-delete");
+        if (Files.notExists(original, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.notExists(staged, LinkOption.NOFOLLOW_LINKS)) return;
+            // A previous attempt may have stopped before its completion callback ran.
+            log.error("Check staged file for material {} before retrying deletion", material.getId());
+            throw new IllegalStateException("Material file recovery is pending.");
+        }
         if (!Files.isRegularFile(original, LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalStateException("Invalid material file.");
         }
-        Path staged = original.resolveSibling(original.getFileName() + ".pending-delete");
         try {
             Files.move(original, staged);
         } catch (IOException | SecurityException e) {
